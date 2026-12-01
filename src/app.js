@@ -26,6 +26,7 @@ const newPlanDraftRouter = require('./routes/newPlanDraftRoutes');
 const previewRouter = require('./routes/previewRoutes');
 const roomTypeRouter = require('./routes/roomTypeRoutes');
 const employeeRouter = require('./routes/employeeRoutes');
+const scheduledTaskRouter = require('./routes/scheduledTaskRoutes');
 // View-hjælpere (ikoner, initialer, kronebeløb)
 const viewHelpers = require('./utils/viewHelpers');
 const { navigationFor, tabItemsFor } = require('./utils/navigation');
@@ -165,6 +166,7 @@ app.use('/roomTemplates', requireRole(...roleGroups.planning), roomTemplateRoute
 app.use('/roomTypes', requireRole(...roleGroups.planning), roomTypeRouter);
 
 app.use('/employees', requireRole(...roleGroups.planning), employeeRouter);
+app.use('/scheduledTasks', requireRole(...roleGroups.planning), scheduledTaskRouter);
 app.use('/preview', requireLogin, previewRouter);
 app.use('/consumables', requireLogin, consumableRouter);
 app.use('/users', userRouter);

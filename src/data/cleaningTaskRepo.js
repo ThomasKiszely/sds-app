@@ -15,6 +15,11 @@ async function findByPlanId(planId) {
     return CleaningTask.find({ planId, isActive: true }).sort({ name: 1 });
 }
 
+// Aktive tasks for flere planer på én gang (generering af planlagte opgaver)
+async function findActiveByPlanIds(planIds) {
+    return CleaningTask.find({ planId: { $in: planIds }, isActive: true });
+}
+
 // Find alle slettede tasks for plan
 async function findDeletedByPlanId(planId) {
     return CleaningTask.find({ planId, isActive: false }).sort({ name: 1 });
@@ -50,6 +55,7 @@ module.exports = {
     create,
     findById,
     findByPlanId,
+    findActiveByPlanIds,
     findDeletedByPlanId,
     updateById,
     deleteById,

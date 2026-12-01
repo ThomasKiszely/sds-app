@@ -13,7 +13,8 @@ const { userRoles } = require('./userRoles');
 
 // --- Fælles menupunkter ---
 const planning = { label: 'Planlægning', icon: 'calendar-days', href: '/preview/planning', match: ['/preview/planning'], preview: true, tab: true };
-const quickCalc = { label: 'Hurtig beregning', tabLabel: 'Tilbud', icon: 'calculator', href: '/newPlanDraft/summary', match: ['/newPlanDraft', '/newPlan/'], tab: true };
+const scheduledTasks = { label: 'Planlagte opgaver', icon: 'list-checks', href: '/scheduledTasks', match: ['/scheduledTasks'] };
+const quickCalc ={ label: 'Hurtig beregning', tabLabel: 'Tilbud', icon: 'calculator', href: '/newPlanDraft/summary', match: ['/newPlanDraft', '/newPlan/'], tab: true };
 const customers = { label: 'Kunder', icon: 'building-2', href: '/customers', match: ['/customers', '/locations', '/cleaningPlans', '/offers', '/contracts', '/preview/customer-group'], tab: true };
 const employees = { label: 'Medarbejdere', icon: 'users', href: '/employees', match: ['/employees'], tab: true };
 const invoices = { label: 'Fakturaer', icon: 'file-text', href: '/preview/invoices', match: ['/preview/invoices'], preview: true };
@@ -36,12 +37,12 @@ const cleaningPreview = {
 const sectionsByRole = {
     [userRoles.admin]: [
         // Admin har allerede fire faner på mobil, så Medarbejdere ligger under "Menu"
-        { items: [planning, quickCalc, customers, invoices, { ...employees, tab: false }] },
+        { items: [planning, scheduledTasks, quickCalc, customers, invoices, { ...employees, tab: false }] },
         { items: [tasks, consumables, rooms, admin] },
         cleaningPreview,
     ],
     [userRoles.planner]: [
-        { items: [planning, customers, employees] },
+        { items: [planning, scheduledTasks, customers, employees] },
         { items: [tasks, rooms] },
     ],
     [userRoles.seller]: [
