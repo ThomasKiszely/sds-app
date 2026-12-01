@@ -54,7 +54,8 @@
                 <%
                     const programCode = grouped[roomName].programCode;
                     const notesEntry = roomNotes.find(r => r.roomName === roomName);
-                    const notes = notesEntry ? notesEntry.notes : [];
+                    const manualNotes = notesEntry ? notesEntry.notes : [];
+                    const notes = [...manualNotes, ...(grouped[roomName].extraNotes || [])];
                 %>
 
                 <tr>
