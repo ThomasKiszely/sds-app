@@ -3,8 +3,7 @@ const { userRoles } = require('../utils/userRoles');
 
 const { areas } = require('../utils/areas');
 const { weekDays } = require('../utils/weekDays');
-
-const timePattern = /^([01]\d|2[0-3]):[0-5]\d$/;
+const { timePattern } = require('../utils/timePattern');
 
 
 const workHoursSchema = new mongoose.Schema({

@@ -2034,3 +2034,101 @@ input.is-invalid {
 .work-hours-total.is-over strong {
     color: var(--brand-dark);
 }
+
+/* --------------------------------------------------
+   PLANLAGTE OPGAVER
+-------------------------------------------------- */
+.scheduled-period {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    max-width: none;
+    align-items: flex-end;
+    gap: 12px 16px;
+    margin-bottom: 18px;
+}
+
+.scheduled-period .form-group {
+    margin: 0;
+}
+
+.scheduled-period-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.scheduled-result {
+    margin-bottom: 18px;
+}
+
+.scheduled-days {
+    display: grid;
+    gap: 14px;
+}
+
+.scheduled-day {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--r-md);
+    overflow: hidden;
+}
+
+.scheduled-day.is-today {
+    border-color: var(--brand);
+}
+
+.scheduled-day.is-empty {
+    background: transparent;
+    border-style: dashed;
+}
+
+.scheduled-day-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 4px 12px;
+    padding: 10px 14px;
+}
+
+.scheduled-day-head h2 {
+    margin: 0;
+    font-size: 15px;
+}
+
+.scheduled-day:not(.is-empty) .scheduled-day-head {
+    border-bottom: 1px solid var(--line);
+}
+
+.scheduled-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.scheduled-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 14px;
+}
+
+.scheduled-item + .scheduled-item {
+    border-top: 1px solid var(--line);
+}
+
+.scheduled-item-main {
+    min-width: 0;
+}
+
+.scheduled-item-time {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+    font-size: 13px;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+}

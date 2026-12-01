@@ -1,0 +1,120 @@
+<%
+    // Datoer kommer som "YYYY-MM-DD" og regnes i UTC, så tidszonen ikke flytter dagen
+    const toDate = (iso) => new Date(`${iso}T00:00:00Z`);
+    const toIso = (date) => date.toISOString().slice(0, 10);
+    const addDays = (iso, n) => {
+        const d = toDate(iso);
+        d.setUTCDate(d.getUTCDate() + n);
+        return toIso(d);
+    };
+
+    const dayLabel = (iso) => {
+        const text = toDate(iso).toLocaleDateString('da-DK', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
+        return text.charAt(0).toUpperCase() + text.slice(1);
+    };
+    const shortDate = (iso) => toDate(iso).toLocaleDateString('da-DK', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+
+    // Forrige/næste periode har samme længde som den valgte
+    const periodLength = Math.round((toDate(to) - toDate(from)) / 86400000) + 1;
+    const prev = { from: addDays(from, -periodLength), to: addDays(to, -periodLength) };
+    const next = { from: addDays(from, periodLength), to: addDays(to, periodLength) };
+
+    const taskCount = days.reduce((sum, d) => sum + d.tasks.length, 0);
+    const minutesOf = (tasks) => tasks.reduce((sum, t) => sum + (t.expectedMinutes || 0), 0);
+    const todayIso = toIso(new Date());
+%>
+<article class="standard scheduled-page" data-nav-path="/scheduledTasks">
+    <header class="page-header">
+        <div class="page-title-row">
+            <h1>Planlagte opgaver</h1>
+            <span class="page-count"><%= shortDate(from) %> – <%= shortDate(to) %></span>
+        </div>
+        <div class="page-actions">
+            <button type="button" class="btn-small" aria-label="Forrige periode"
+                    hx-get="/scheduledTasks?from=<%= prev.from %>&to=<%= prev.to %>" hx-target="#content"><%- icon('chevron-left') %></button>
+            <button type="button" class="btn-small" aria-label="Næste periode"
+                    hx-get="/scheduledTasks?from=<%= next.from %>&to=<%= next.to %>" hx-target="#content"><%- icon('chevron-right') %></button>
+        </div>
+    </header>
+
+    <form class="scheduled-period" hx-get="/scheduledTasks" hx-target="#content">
+        <div class="form-group">
+            <label for="period-from">Fra</label>
+            <input type="date" id="period-from" name="from" value="<%= from %>" required>
+        </div>
+        <div class="form-group">
+            <label for="period-to">Til</label>
+            <input type="date" id="period-to" name="to" value="<%= to %>" required>
+        </div>
+        <div class="scheduled-period-actions">
+            <%# type="button", fordi base.css farver alle submit-knapper røde %>
+            <button type="button" class="button-secondary"
+                    hx-get="/scheduledTasks"
+                    hx-include="closest form"
+                    hx-target="#content">Vis periode</button>
+            <button type="button" class="btn-primary"
+                    hx-post="/scheduledTasks/generate"
+                    hx-include="closest form"
+                    hx-target="#content"
+                    hx-disabled-elt="this"><%- icon('wand-sparkles') %> Generer opgaver</button>
+        </div>
+    </form>
+
+    <% if (result) { %>
+        <div class="notice notice-brand scheduled-result" role="status">
+            <%- icon('check') %>
+            <span>
+                <strong><%= result.created %></strong> <%= result.created === 1 ? 'opgave' : 'opgaver' %> oprettet,
+                <strong><%= result.skipped %></strong> sprunget over, fordi de allerede fandtes.
+            </span>
+        </div>
+    <% } %>
+
+    <div class="stat-row">
+        <div>
+            <div class="stat-label">Opgaver i perioden</div>
+            <div class="stat-value"><%= taskCount %></div>
+        </div>
+        <div>
+            <div class="stat-label">Forventet tid</div>
+            <div class="stat-value"><%= formatDuration(minutesOf(days.flatMap(d => d.tasks))) %></div>
+        </div>
+    </div>
+
+    <% if (taskCount === 0) { %>
+        <div class="empty-state">
+            Der er ingen planlagte opgaver i perioden. Tryk <strong>Generer opgaver</strong> for at oprette dem ud fra de aktive rengøringsplaner.
+        </div>
+    <% } else { %>
+        <div class="scheduled-days">
+            <% days.forEach(day => { %>
+                <section class="scheduled-day<%= day.date === todayIso ? ' is-today' : '' %><%= day.tasks.length === 0 ? ' is-empty' : '' %>">
+                    <header class="scheduled-day-head">
+                        <h2><%= dayLabel(day.date) %></h2>
+                        <% if (day.tasks.length > 0) { %>
+                            <span class="list-row-sub"><%= day.tasks.length %> <%= day.tasks.length === 1 ? 'opgave' : 'opgaver' %> · <%= formatDuration(minutesOf(day.tasks)) %></span>
+                        <% } else { %>
+                            <span class="list-row-sub">Ingen opgaver</span>
+                        <% } %>
+                    </header>
+                    <% if (day.tasks.length > 0) { %>
+                        <ul class="scheduled-list">
+                            <% day.tasks.forEach(task => { %>
+                                <li class="scheduled-item">
+                                    <div class="scheduled-item-main">
+                                        <strong><%= task.customerName %></strong>
+                                        <div class="list-row-sub">
+                                            <%= task.locationName %><% if (task.address) { %> · <%= task.address %><% } %>
+                                        </div>
+                                        <div class="list-row-sub"><%= task.planName %></div>
+                                    </div>
+                                    <span class="scheduled-item-time"><%- icon('clock-3') %> <%= formatDuration(task.expectedMinutes) %></span>
+                                </li>
+                            <% }) %>
+                        </ul>
+                    <% } %>
+                </section>
+            <% }) %>
+        </div>
+    <% } %>
+</article>
