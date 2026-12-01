@@ -591,6 +591,15 @@
     box-shadow: none;
 }
 
+/* Dropdown til at tilføje en opgave i et lokale */
+.pb-add-select {
+    display: block;
+    max-width: 320px;
+    margin: 10px 0;
+    font-size: 13px;
+    font-weight: 500;
+}
+
 .pb-notes {
     padding-top: 4px;
     font-size: 13px;

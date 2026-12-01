@@ -104,7 +104,7 @@ async function buildExistingPlanViewModel(planId) {
                 roomsMap[t.roomName] = {
                     name: t.roomName,
                     baseName: t.roomName.replace(/\s+\d+$/, ""),
-                    size: t.amount || 20,
+                    size: (!t.isAddOn && t.amount) || 20,
                     templateId: null,
                     tasks: [],
                     daily: null,
@@ -120,7 +120,9 @@ async function buildExistingPlanViewModel(planId) {
             const rm = roomsMap[t.roomName];
             rm.tasks.push(t);
 
-            if (t.category === categoryTypes.daily) {
+            if (t.isAddOn) {
+                rm.otherTasks.push(t);
+            } else if (t.category === categoryTypes.daily) {
                 rm.daily = t;
                 rm.sds.push(t);
                 if (t.amount > 0) rm.size = t.amount;
@@ -139,7 +141,7 @@ async function buildExistingPlanViewModel(planId) {
             const itemPrice = t.monthlyPrice > 0 ? t.monthlyPrice : (t.pricePerOccurrence || t.pricePerTime || t.totalPrice || 0);
             rm.totalPrice += itemPrice;
 
-            if (Array.isArray(t.days)) {
+            if (!t.isAddOn && Array.isArray(t.days)) {
                 t.days.forEach(d => {
                     if (!rm.days.includes(d)) rm.days.push(d);
                 });
@@ -332,7 +334,7 @@ async function updateRoomInPlan(planId, { oldRoomName, newRoomName, size }) {
             if (targetNewName !== targetOldName) {
                 updates.roomName = targetNewName;
             }
-            if (parsedSize != null && [categoryTypes.daily, categoryTypes.floor, categoryTypes.inventory].includes(t.category)) {
+            if (parsedSize != null && (t.isAddOn ? t.unit === units.m2 : [categoryTypes.daily, categoryTypes.floor, categoryTypes.inventory].includes(t.category))) {
                 updates.amount = parsedSize;
             }
 
@@ -395,22 +397,36 @@ async function addTaskToPlan(planId, { templateId, roomName }) {
     if (!tpl) throw new Error("Opgaveskabelon ikke fundet.");
 
     const targetRoom = roomName || "";
+    const isConsumable = tpl.category === categoryTypes.consumables;
+    const bundleCategories = [categoryTypes.daily, categoryTypes.floor, categoryTypes.inventory];
     let roomSize = 1;
     let autoDays;
+    let isAddOn = false;
 
     if (targetRoom) {
         const existingTasks = await cleaningTaskRepo.findByPlanId(planId);
         const roomTasks = existingTasks.filter(t => t.roomName === targetRoom);
-        const sdsTask = roomTasks.find(t => [categoryTypes.daily, categoryTypes.floor, categoryTypes.inventory].includes(t.category));
+        const bundleTasks = roomTasks.filter(t => !t.isAddOn);
+
+        const sdsTask = bundleTasks.find(t => bundleCategories.includes(t.category));
         roomSize = sdsTask ? sdsTask.amount : 20;
 
-        const distinctDays = [...new Set(roomTasks.flatMap(t => t.days || []))];
+        const slotTaken = bundleTasks.some(t => t.category === tpl.category);
+        isAddOn = !isConsumable
+            && (!bundleCategories.includes(tpl.category) || slotTaken);
+
+        const distinctDays = [...new Set(bundleTasks.flatMap(t => t.days || []))];
         autoDays = distinctDays.length > 0 ? distinctDays : [days.monday, days.wednesday, days.friday];
+
+        // En lille opgave starter med én dag, som man selv kan ændre
+        if (isAddOn) autoDays = [days.monday];
     } else {
         autoDays = [days.monday];
     }
 
-    const isConsumable = tpl.category === categoryTypes.consumables;
+    // Små opgaver følger kun lokalets størrelse, hvis de måles i m²
+    let amount = roomSize;
+    if (isConsumable || (isAddOn && tpl.unit !== units.m2)) amount = 1;
 
     await cleaningTaskService.createCleaningTask(planId, {
         templateId: tpl._id,
@@ -421,8 +437,9 @@ async function addTaskToPlan(planId, { templateId, roomName }) {
         durationPerUnit: isConsumable ? 0 : (tpl.durationPerUnit || 0),
         frequency: isConsumable ? "none" : (tpl.frequency || "weekly"),
         days: isConsumable ? [] : autoDays,
-        amount: isConsumable ? 1 : roomSize,
+        amount,
         roomName: targetRoom,
+        isAddOn,
         customPrice: tpl.pricePerUnit ?? tpl.customPrice ?? null
     });
 
@@ -482,7 +499,7 @@ async function addDayToRoomInPlan(planId, { roomName, day }) {
     if (!roomName || !day) return;
 
     const tasks = await cleaningTaskRepo.findByPlanId(planId);
-    const roomTasks = tasks.filter(t => t.roomName === roomName);
+    const roomTasks = tasks.filter(t => t.roomName === roomName && !t.isAddOn);
 
     for (const t of roomTasks) {
         const currentDays = Array.isArray(t.days) ? [...t.days] : [];
@@ -506,7 +523,7 @@ async function setDaysForRoomInPlan(planId, { roomName, days: daysInput }) {
         : JSON.parse(daysInput || "[]");
 
     const tasks = await cleaningTaskRepo.findByPlanId(planId);
-    const roomTasks = tasks.filter(t => t.roomName === roomName);
+    const roomTasks = tasks.filter(t => t.roomName === roomName && !t.isAddOn);
 
     for (const t of roomTasks) {
         await cleaningTaskRepo.updateById(t._id, { days: daysArray });
@@ -575,7 +592,7 @@ async function removeDayFromPlan(planId, { taskId, taskIndex, templateId, roomNa
     } else if (roomName) {
         // Fjern fra alle opgaver i lokalet
         const tasks = await cleaningTaskRepo.findByPlanId(planId);
-        const roomTasks = tasks.filter(t => t.roomName === roomName);
+        const roomTasks = tasks.filter(t => t.roomName === roomName && !t.isAddOn);
 
         for (const t of roomTasks) {
             const currentDays = Array.isArray(t.days) ? [...t.days] : [];

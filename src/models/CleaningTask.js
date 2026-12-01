@@ -68,6 +68,9 @@ const cleaningTaskSchema = new mongoose.Schema({
     // specialpris pr. gang (underleverandør, særpris, fast pris)
     customPrice: { type: Number, default: null },
 
+    //lille opgave udover bundlen i et lokale
+    isAddOn: { type: Boolean, default: false },
+
     // systemfelter
     isActive: { type: Boolean, default: true },
     createdAt: { type: Date, default: Date.now },

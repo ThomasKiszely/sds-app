@@ -28,10 +28,7 @@
 %>
 <article class="editor-workspace pb" id="editorWorkspace" data-base-url="<%= effectiveBaseUrl %>" data-plan-id="<%= effectivePlanId %>" data-is-editing="<%= effectiveIsEditing %>">
 
-    <!-- Opgaver og varer man kan søge frem i lokalerne -->
-    <datalist id="pbRoomTaskOptions">
-        <% roomTasksTemplates.forEach(t => { %><option value="<%= t.name %>" data-id="<%= t._id %>"><%= categoryLabels[t.category] || '' %></option><% }) %>
-    </datalist>
+    <!-- Opgaver og varer man kan søge frem under "Øvrige opgaver" -->
     <datalist id="pbAllTaskOptions">
         <% (taskTemplates || []).forEach(t => { %><option value="<%= t.name %>" data-id="<%= t._id %>"><%= categoryLabels[t.category] || '' %></option><% }) %>
     </datalist>
@@ -267,15 +264,26 @@
                                 <% }) %>
                             </div>
 
-                            <label class="pb-add-task">
-                                <%- icon('search') %>
-                                <input type="text"
-                                       list="pbRoomTaskOptions"
-                                       placeholder="Skriv for at tilføje en opgave, fx vinduer"
-                                       aria-label="Tilføj opgave til <%= room.name %>"
-                                       data-add-task
-                                       data-room-name="<%= room.name %>">
-                            </label>
+                            <select class="pb-add-select"
+                                    name="templateId"
+                                    aria-label="Tilføj opgave til <%= room.name %>"
+                                    hx-post="<%= effectiveBaseUrl %>/addTask"
+                                    hx-vals='{"roomName": "<%= room.name %>"}'
+                                    hx-target="#content"
+                                    hx-trigger="change">
+                                <option value="" selected disabled>+ Tilføj opgave …</option>
+
+                                <% Object.keys(categoryLabels).forEach(category => {
+                                    const options = roomTasksTemplates.filter(t => t.category === category);
+                                    if (options.length === 0) return;
+                                %>
+                                <optgroup label="<%= categoryLabels[category] %>">
+                                    <% options.forEach(t => { %>
+                                        <option value="<%= t._id %>"><%= t.name %></option>
+                                    <% }) %>
+                                </optgroup>
+                                <% }) %>
+                            </select>
 
                             <details class="pb-notes">
                                 <summary><%- icon('message-square') %> Bemærkninger til lokalet</summary>

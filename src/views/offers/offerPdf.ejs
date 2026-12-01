@@ -115,7 +115,24 @@
     Opsigelsesvarsel: <%= snapshot.plan.terminationNoticeLabel %>
 </p>
 
-<p>De ekstra opgaver som fremgår på planen, bliver faktureret på timepris + materialer.</p>
+<% const addOns = (snapshot.tasks || []).filter(t => t.isAddOn); %>
+<% if (addOns.length > 0) { %>
+    <p>Følgende ekstraopgaver indgår i rengøringsplanen.</p>
+    <ul class="consumables">
+        <% addOns.forEach(t => { %>
+            <li>
+                <%= t.name %> (<%= t.roomName %>) &ndash; <%= t.frequencyLabel %> &ndash;
+                <% if (t.monthlyPrice > 0) { %>
+                    indgår i månedsprisen
+                <% } else { %>
+                    pris <%= Number(t.customPrice ?? t.pricePerTime ?? 0).toFixed(2) %> kr. pr. gang ekskl. moms
+                <% } %>
+            </li>
+        <% }) %>
+    </ul>
+<% } %>
+
+<p>Ekstra arbejde ud over de nævnte opgaver faktureres på timepris + materialer.</p>
 
 <p>Timeprisen andrager kroner ekskl. moms <%= Number(snapshot.plan.hourlyRate || 0).toFixed(2) %>,-</p>
 

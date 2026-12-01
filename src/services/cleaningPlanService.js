@@ -5,7 +5,7 @@ const { ensureExists } = require("../utils/userError");
 const { calculateTaskPrice, calculateTotals } = require("../services/priceService");
 const { assertHourlyRate, assertEnvironmentalFee, assertInflationRate } = require("../utils/settingsGuard");
 const { categoryTypes } = require("../utils/categoryEnum");
-const { frequencies } = require("../utils/frequencyEnum");
+const { frequencies, frequencyLabels } = require("../utils/frequencyEnum");
 const { units } = require("../utils/unitEnum");
 const { formatDuration } = require("../utils/durationUtil");
 const systemSettingsService = require("./systemSettingsService");
@@ -26,6 +26,7 @@ const ROOM_TIME_CATEGORY_LABELS = {
 function extractInstructionDescriptions(tasks) {
 
     const isWeeklyWithDescription = category => t =>
+        !t.isAddOn &&
         t.category === category &&
         t.frequency === frequencies.weekly &&
         Boolean(t.description);
@@ -57,10 +58,15 @@ function extractInstructionDescriptions(tasks) {
 function categorizeOtherTasks(tasks) {
     const sdsCategories = [categoryTypes.daily, categoryTypes.floor, categoryTypes.inventory];
 
-    const other = tasks.filter(t =>
-        t.category !== categoryTypes.consumables &&
-        !(sdsCategories.includes(t.category) && t.roomName && t.roomName.trim() !== "")
-    );
+    const other = tasks.filter(t => {
+        if (t.category === categoryTypes.consumables) return false;
+
+        // Små opgaver med månedspris står allerede i lokalets bemærkninger.
+        // Dem med pris pr. gang skal stadig med, så prisen fremgår
+        if (t.isAddOn) return !(t.monthlyPrice > 0);
+
+        return !(sdsCategories.includes(t.category) && t.roomName && t.roomName.trim() !== "");
+    });
 
     return {
         monthlyOtherTasks: other.filter(t => t.monthlyPrice > 0),
@@ -265,6 +271,21 @@ function buildRoomTimeBreakdown(grouped) {
             })
             .filter(Boolean);
 
+        // Små opgaver får hver sin linje, uanset frekvens
+        (grouped[roomName].addOns || []).forEach(task => {
+            const sortedDays = orderedDays.filter(d => (task.days || []).includes(d));
+            const dayText = sortedDays.map(d => daysShortLabels[d]).join(", ");
+            const frequencyText = task.frequency === frequencies.weekly
+                ? null
+                : frequencyLabels[task.frequency];
+
+            lines.push({
+                label: task.name,
+                duration: Number(task.duration) > 0 ? formatDuration(task.duration) : "ikke tidsregistreret",
+                days: [frequencyText, dayText].filter(Boolean).join(", ")
+            });
+        });
+
         if (lines.length === 0) continue;
 
         const sizedTask = sdsTasks.find(t => t.unit === units.m2 && t.amount > 0);
@@ -291,9 +312,9 @@ function buildDailyTimeTotals(grouped) {
     orderedDays.forEach(d => { totalsByDay[d] = 0; });
 
     for (const roomName of Object.keys(grouped)) {
-        const sdsTasks = grouped[roomName].sds || [];
+        const { sds = [], addOns = [] } = grouped[roomName];
 
-        sdsTasks
+        [...sds, ...addOns]
             .filter(t => t.frequency === frequencies.weekly)
             .forEach(t => {
                 // Rundes til hele minutter FØR sammenlægning, så tallet matcher
