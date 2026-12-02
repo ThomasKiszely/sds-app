@@ -2112,14 +2112,32 @@ input.is-invalid {
     align-items: center;
     justify-content: space-between;
     gap: 12px;
+    width: 100%;
+    min-height: 0;
     padding: 10px 14px;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    text-align: left;
+    white-space: normal;
+    font-weight: 400;
 }
 
-.scheduled-item + .scheduled-item {
+.scheduled-item:hover {
+    background: var(--bg);
+}
+
+.scheduled-item:active {
+    transform: none;
+}
+
+.scheduled-list li + li {
     border-top: 1px solid var(--line);
 }
 
 .scheduled-item-main {
+    display: flex;
+    flex-direction: column;
     min-width: 0;
 }
 
@@ -2131,4 +2149,88 @@ input.is-invalid {
     font-size: 13px;
     color: var(--muted);
     font-variant-numeric: tabular-nums;
+}
+
+/* --------------------------------------------------
+   OPGAVEDETALJER (sidepanel fra planlagte opgaver)
+-------------------------------------------------- */
+.task-facts {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px 16px;
+    margin: 0;
+}
+
+.task-fact dt {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--muted);
+}
+
+.task-fact dd {
+    display: flex;
+    flex-direction: column;
+    margin: 4px 0 0;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.task-fact-empty {
+    color: var(--muted);
+    font-weight: 400;
+}
+
+.task-section h3 {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0 0 8px;
+    font-size: 14px;
+}
+
+.task-employees,
+.task-lines {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.task-employees li {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 4px 0;
+    overflow-wrap: anywhere;
+}
+
+.task-lines li {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 8px 0;
+    font-size: 13px;
+}
+
+.task-lines li + li {
+    border-top: 1px solid var(--line);
+}
+
+.task-lines li > span:first-child {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.task-line-time {
+    flex-shrink: 0;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 480px) {
+    .task-facts {
+        grid-template-columns: 1fr;
+    }
 }

@@ -2,6 +2,7 @@ const cleaningPlanRepo = require('../data/cleaningPlanRepo');
 const cleaningTaskRepo = require('../data/cleaningTaskRepo');
 const scheduledTaskRepo = require('../data/scheduledTaskRepo');
 const  { visitsForPlan, eachDay, toIsoDate} = require('../utils/scheduleRules');
+const { ensureExists } = require('../utils/userError');
 
 
 async function generateForPeriod(from, to) {
@@ -49,7 +50,29 @@ function toListItem(s) {
     };
 }
 
+// Alt hvad detaljepanelet viser om ét besøg
+async function getDetails(id) {
+    const s = await scheduledTaskRepo.findByIdWithDetails(id);
+    ensureExists(s, 'Opgaven findes ikke');
+
+    return {
+        ...toListItem(s),
+        date: toIsoDate(s.date),
+        startTime: s.startTime ?? null,
+        status: s.status,
+        employees: (s.employeeIds ?? [])
+            .filter(Boolean)
+            .map(e => ({ _id: e._id, fullName: e.fullName ?? 'Ukendt medarbejder' })),
+        tasks: (s.tasks ?? []).map(t => ({
+            name: t.name ?? '',
+            roomName: t.roomName ?? '',
+            minutes: t.minutes ?? 0,
+        })),
+    };
+}
+
 module.exports = {
     generateForPeriod,
     listForPeriod,
+    getDetails,
 }
