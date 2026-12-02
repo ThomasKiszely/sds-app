@@ -1,0 +1,25 @@
+<%# Et besøgskort på tavlen. Klik åbner panelet; kortet kan trækkes til en anden dag eller tid,
+    og en medarbejder kan slippes på det. %>
+<article class="pboard-card is-<%= v.status %><%= v.id === openId ? ' is-selected' : '' %><%= layout.short ? ' is-short' : '' %>"
+         style="<%= layout.style %>"
+         draggable="true" tabindex="0"
+         data-drop-task="<%= v.id %>"
+         data-task-id="<%= v.id %>"
+         data-duration="<%= durationOf(v) %>"
+         data-available="<%= v.availableEmployeeIds.join(' ') %>"
+         data-conflicts="<%= JSON.stringify(v.conflicts) %>"
+         title="<%= cardTitle(v) %>"
+         hx-get="/planningBoard?week=<%= board.weekStart %>&panel=<%= v.id %>" hx-target="#content"
+         hx-trigger="click, keyup[key=='Enter']">
+    <span class="pboard-card-top">
+        <strong><%= v.customerName %></strong>
+        <% if (v.employees.length) { %>
+            <span class="pboard-stack">
+                <% v.employees.slice(0, 3).forEach(e => { %><span class="avatar<%= e.warnings.length ? ' is-warn' : '' %>"><%= initials(e.fullName) %></span><% }) %>
+                <% if (v.employees.length > 3) { %><span class="avatar">+<%= v.employees.length - 3 %></span><% } %>
+            </span>
+        <% } %>
+    </span>
+    <span class="pboard-card-meta"><%= metaLine(v) %></span>
+    <span class="pboard-card-drop" aria-hidden="true"></span>
+</article>

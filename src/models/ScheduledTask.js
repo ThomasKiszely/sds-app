@@ -14,6 +14,8 @@ const scheduledTaskSchema = new mongoose.Schema({
 
     // Starttidspunkt "HH:MM" på dagen. null indtil planlæggeren lægger besøget på tavlen.
     startTime: { type: String, match: timePattern, default: null },
+    // Sluttidspunkt "HH:MM". null = regnes ud fra starttid og forventet tid.
+    endTime: { type: String, match: timePattern, default: null },
 
     // Tildelte medarbejdere. Tom liste betyder "ingen tildelt".
     employeeIds: [{ type: mongoose.Schema.Types.ObjectId, ref: "User" }],

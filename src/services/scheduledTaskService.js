@@ -1,78 +1,49 @@
 const cleaningPlanRepo = require('../data/cleaningPlanRepo');
 const cleaningTaskRepo = require('../data/cleaningTaskRepo');
 const scheduledTaskRepo = require('../data/scheduledTaskRepo');
-const  { visitsForPlan, eachDay, toIsoDate} = require('../utils/scheduleRules');
-const { ensureExists } = require('../utils/userError');
+const fixedVisitRepo = require('../data/fixedVisitRepo');
+const { visitsForPlan, todayUtc } = require('../utils/scheduleRules');
+const { planSync, rulesByKey } = require('../utils/fixedVisits');
 
-
-async function generateForPeriod(from, to) {
+// Besøgene, de accepterede rengøringsplaner giver i perioden, og planernes faste aftaler
+async function duePlans(from, to) {
     const plans = await cleaningPlanRepo.findAllAccepted();
-    const tasks = await cleaningTaskRepo.findActiveByPlanIds(plans.map (p => p._id));
+    const planIds = plans.map(p => p._id);
+    const [tasks, rules] = await Promise.all([
+        cleaningTaskRepo.findActiveByPlanIds(planIds),
+        fixedVisitRepo.findByPlanIds(planIds),
+    ]);
 
     const tasksByPlan = new Map();
     for (const task of tasks) {
-        const key = String(task.planId)
+        const key = String(task.planId);
         if (!tasksByPlan.has(key)) tasksByPlan.set(key, []);
         tasksByPlan.get(key).push(task);
     }
-
-    const visits = plans.flatMap(plan =>
-        visitsForPlan(plan, tasksByPlan.get(String(plan._id)) || [], from, to)
-        );
-    if (visits.length === 0) return { created: 0, skipped: 0 };
-
-    const created = await scheduledTaskRepo.insertMissing(visits);
-    return { created, skipped: visits.length - created };
-
+    const due = plans.flatMap(plan => visitsForPlan(plan, tasksByPlan.get(String(plan._id)) || [], from, to));
+    return { due, rules: rulesByKey(rules) };
 }
 
-// Alle dage i perioden, også dage uden opgaver
-async function listForPeriod(from, to) {
-    const scheduled = await scheduledTaskRepo.findByPeriod(from, to);
+/**
+ * Bringer periodens besøg i takt med rengøringsplanerne og de faste aftaler. Kaldes, når
+ * planlægningstavlen åbner en uge, så besøgene altid findes og er planlagt efter aftalerne
+ * uden et manuelt trin. Kan køres igen og igen.
+ *
+ * - Manglende besøg oprettes, med den faste aftales tidspunkt og medarbejdere.
+ * - Fremtidige besøg, som ingen har rørt, eller som står præcis som aftalen, følger planen:
+ *   de får planens nuværende opgaver og tid og forsvinder, hvis planen ikke har besøg den dag.
+ * - Undtagelser (besøg planneren har ændret), påbegyndte besøg og besøg før i dag røres ikke.
+ */
+async function syncPeriod(from, to, today = todayUtc()) {
+    const { due, rules } = await duePlans(from, to);
+    const existing = await scheduledTaskRepo.findPlanned(from < today ? today : from, to);
+    const { inserts, updates, deletes } = planSync({ due, existing, rules });
 
-    return eachDay(from, to).map(date => ({
-        date: toIsoDate(date),
-        tasks: scheduled
-            .filter(s => s.date.getTime() === date.getTime())
-            .map(toListItem)
-            .sort((a, b) => a.customerName.localeCompare(b.customerName, 'da'))
-    }));
-}
-
-function toListItem(s) {
-    return {
-        _id: s._id,
-        customerName: s.customerId?.customerName ?? 'Ukendt kunde',
-        locationName: s.locationId?.name ?? '',
-        address: s.locationId?.address ?? '',
-        planName: s.planId?.name ?? '',
-        expectedMinutes: s.expectedMinutes,
-    };
-}
-
-// Alt hvad detaljepanelet viser om ét besøg
-async function getDetails(id) {
-    const s = await scheduledTaskRepo.findByIdWithDetails(id);
-    ensureExists(s, 'Opgaven findes ikke');
-
-    return {
-        ...toListItem(s),
-        date: toIsoDate(s.date),
-        startTime: s.startTime ?? null,
-        status: s.status,
-        employees: (s.employeeIds ?? [])
-            .filter(Boolean)
-            .map(e => ({ _id: e._id, fullName: e.fullName ?? 'Ukendt medarbejder' })),
-        tasks: (s.tasks ?? []).map(t => ({
-            name: t.name ?? '',
-            roomName: t.roomName ?? '',
-            minutes: t.minutes ?? 0,
-        })),
-    };
+    const created = inserts.length > 0 ? await scheduledTaskRepo.insertMissing(inserts) : 0;
+    const { updated, removed } = await scheduledTaskRepo.applyChanges({ updates, deletes });
+    return { created, updated, removed };
 }
 
 module.exports = {
-    generateForPeriod,
-    listForPeriod,
-    getDetails,
-}
+    syncPeriod,
+};

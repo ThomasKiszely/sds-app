@@ -5,6 +5,9 @@ const planningBoardController = require('../controllers/planningBoardController'
 // Adgang (admin + planner) sættes, hvor routeren monteres i app.js
 
 router.get('/', planningBoardController.showBoard);
-router.post('/move', planningBoardController.moveTask);
+router.post('/assign', planningBoardController.assignEmployee);
+router.post('/unassign', planningBoardController.removeEmployee);
+router.post('/move', planningBoardController.reschedule);
+router.post('/fixed/stop', planningBoardController.stopFixed);
 
 module.exports = router;

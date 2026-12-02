@@ -202,7 +202,10 @@
         document.addEventListener('htmx:afterRequest', function (e) {
             const el = overlay();
             const elt = e.detail && e.detail.elt;
-            if (el && e.detail.successful && elt && elt.closest && elt.closest('#overlay, .overlay')) {
+            // [data-keep-open]: paneler, der bliver stående og tegnes forfra af svaret (planlægningstavlen)
+            // Knappen kan være skiftet ud af svaret, så det er overlayets nye indhold, der afgør det.
+            if (el && e.detail.successful && elt && elt.closest && elt.closest('#overlay, .overlay')
+                && !el.querySelector('[data-keep-open]')) {
                 el.innerHTML = '';
             }
         });

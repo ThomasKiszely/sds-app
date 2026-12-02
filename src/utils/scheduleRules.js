@@ -104,6 +104,13 @@ function isDueOn(task, date, anchor) {
     return months % step === 0 && date.getUTCDate() <= 7;
 }
 
+// Ugedagene, planen har besøg på, mandag først. Bruges til at vise, hvilke dage en fast aftale kan gælde.
+function planDays(tasks) {
+    const used = new Set(tasks.filter(isSchedulable)
+        .flatMap(task => (task.days && task.days.length > 0 ? task.days : [weekDays.monday])));
+    return Object.values(weekDays).filter(day => used.has(day));
+}
+
 // Besøg for én plan i perioden [from, to]. Èt besøg pr. dag med mindst en linje.
 function visitsForPlan(plan, tasks, from, to) {
     const anchor = startOfUtcDay(plan.acceptedAt);
@@ -143,4 +150,5 @@ module.exports = {
     mondayOf,
     eachDay,
     visitsForPlan,
+    planDays,
 };
