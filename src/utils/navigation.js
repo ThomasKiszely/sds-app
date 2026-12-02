@@ -12,7 +12,7 @@ const { userRoles } = require('./userRoles');
  */
 
 // --- Fælles menupunkter ---
-const planning = { label: 'Planlægning', icon: 'calendar-days', href: '/preview/planning', match: ['/preview/planning'], preview: true, tab: true };
+const planning = { label: 'Planlægning', icon: 'calendar-days', href: '/planningBoard', match: ['/planningBoard', '/preview/planning'], tab: true };
 const scheduledTasks = { label: 'Planlagte opgaver', icon: 'list-checks', href: '/scheduledTasks', match: ['/scheduledTasks'] };
 const quickCalc ={ label: 'Hurtig beregning', tabLabel: 'Tilbud', icon: 'calculator', href: '/newPlanDraft/summary', match: ['/newPlanDraft', '/newPlan/'], tab: true };
 const customers = { label: 'Kunder', icon: 'building-2', href: '/customers', match: ['/customers', '/locations', '/cleaningPlans', '/offers', '/contracts', '/preview/customer-group'], tab: true };

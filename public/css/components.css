@@ -1288,7 +1288,7 @@ td.actions button,
 
 .plan-board {
     display: grid;
-    grid-template-columns: 180px repeat(5, minmax(150px, 1fr));
+    grid-template-columns: 180px repeat(var(--pb-days, 5), minmax(150px, 1fr));
     background: var(--surface);
     border: 1px solid var(--line);
     border-radius: var(--r-md);
@@ -1353,6 +1353,51 @@ td.actions button,
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 10px;
     margin-bottom: 16px;
+}
+
+/* Planlægningstavlen (rigtige data) */
+.planning-board-warning {
+    margin-bottom: 16px;
+}
+
+.plan-board .pb-cell {
+    min-height: 64px;
+}
+
+.plan-board .pb-cell.is-off {
+    background: var(--off-bg);
+}
+
+.plan-board .pb-person.is-warn strong {
+    color: var(--warn-ink);
+}
+
+.plan-board .pb-person .pb-warn-text,
+.job .pb-warn-text {
+    display: block;
+    color: var(--warn-ink);
+    font-weight: 600;
+}
+
+.unplanned.pb-dropzone {
+    min-height: 52px;
+    padding: 6px;
+    border: 1px dashed var(--line);
+    border-radius: var(--r-md);
+}
+
+.unplanned .pb-empty {
+    grid-column: 1 / -1;
+    margin: 8px 4px;
+    font-size: 12px;
+}
+
+[data-planning-board] [data-task-id] {
+    cursor: grab;
+}
+
+[data-planning-board] .sortable-ghost {
+    opacity: 0.4;
 }
 
 /* --------------------------------------------------

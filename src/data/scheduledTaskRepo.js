@@ -22,7 +22,30 @@ async function findByPeriod(from, to) {
             .lean();
 }
 
+// Planlægningstavlen: kunde og bygning til kortene, ingen planer
+async function findForBoard(from, to) {
+    return ScheduledTask.find({ date: { $gte: from, $lte: to } })
+        .populate('customerId', 'customerName')
+        .populate('locationId', 'name')
+        .lean();
+}
+
+async function findById(id) {
+    return ScheduledTask.findById(id).lean();
+}
+
+async function updatePlacement(id, { date, employeeIds, startTime }) {
+    return ScheduledTask.findByIdAndUpdate(
+        id,
+        { date, employeeIds, startTime },
+        { returnDocument: 'after', runValidators: true }
+    );
+}
+
 module.exports = {
     insertMissing,
     findByPeriod,
+    findForBoard,
+    findById,
+    updatePlacement,
 };
