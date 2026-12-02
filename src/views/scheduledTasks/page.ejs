@@ -102,8 +102,7 @@
                             <% day.tasks.forEach(task => { %>
                                 <li>
                                     <button type="button" class="scheduled-item"
-                                            hx-get="/scheduledTasks/<%= task._id %>" hx-target="#overlay"
-                                            aria-label="Se detaljer for <%= task.customerName %>, <%= task.locationName %>">
+                                            hx-get="/scheduledTasks/<%= task._id %>" hx-target="#overlay">
                                         <span class="scheduled-item-main">
                                             <strong><%= task.customerName %></strong>
                                             <span class="list-row-sub">

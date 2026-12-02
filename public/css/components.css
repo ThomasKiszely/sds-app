@@ -2154,6 +2154,10 @@ input.is-invalid {
 /* --------------------------------------------------
    OPGAVEDETALJER (sidepanel fra planlagte opgaver)
 -------------------------------------------------- */
+.drawer-panel .modal-header h2 {
+    overflow-wrap: anywhere;
+}
+
 .task-facts {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
