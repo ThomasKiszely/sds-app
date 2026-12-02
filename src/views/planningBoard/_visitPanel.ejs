@@ -35,18 +35,32 @@
                 <% if (v.planName) { %>
                     <p class="pboard-panel-note"><%- icon('calendar-days') %> Rengøringsplan: <%= v.planName %></p>
                 <% } %>
-                <%# "Fast": tidspunktet og de medarbejdere, der står på besøget nu, gentages hver uge %>
+                <%# "Fast": tidspunktet og de medarbejdere, der står på besøget nu, gentages hver uge på de valgte dage %>
                 <div class="pboard-segment" role="radiogroup" aria-label="Gælder for">
                     <label><input type="radio" name="scope" value="" checked> Kun dette besøg</label>
-                    <label><input type="radio" name="scope" value="fixed"> Fast hver <%= v.weekDayLong %></label>
+                    <label><input type="radio" name="scope" value="fixed"> Fast aftale</label>
                 </div>
+                <fieldset class="pboard-days">
+                    <legend>Fast på</legend>
+                    <div class="pboard-days-row">
+                        <% v.fixedDayOptions.forEach(day => { %>
+                            <label class="pboard-day" title="<%= day.offered ? day.label : `${day.label}: planen har ikke besøg` %>">
+                                <input type="checkbox" name="fixedDays" value="<%= day.key %>"
+                                       <%= day.checked ? 'checked' : '' %> <%= day.offered ? '' : 'disabled' %>>
+                                <span><%= day.short %></span>
+                            </label>
+                        <% }) %>
+                        <button type="button" class="pboard-days-all" data-all-days>Alle dage</button>
+                    </div>
+                    <p class="pboard-panel-note">Kun de dage, planen har besøg på. Medarbejderne skal arbejde alle de valgte dage.</p>
+                </fieldset>
             </form>
 
             <% if (v.fixed) { %>
                 <div class="pboard-fixed<%= v.fixed.followedHere ? '' : ' is-exception' %>">
                     <%- icon('calendar-days') %>
                     <span>
-                        <strong>Fast hver <%= v.weekDayLong %> kl. <%= v.fixed.startTime %></strong>
+                        <strong>Fast <%= v.fixed.daysText %> kl. <%= v.fixed.startTime %></strong>
                         <%= v.fixed.employeeNames ? `med ${v.fixed.employeeNames}` : 'uden faste medarbejdere' %>
                         <% if (!v.fixed.followedHere) { %><small>Dette besøg er lavet om og følger ikke aftalen.</small><% } %>
                     </span>

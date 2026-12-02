@@ -2289,6 +2289,102 @@ td.actions button,
     box-shadow: var(--focus-ring);
 }
 
+/* Ugedage for en fast aftale: vises kun, når "Fast aftale" er valgt */
+.pboard-days {
+    grid-column: 1 / -1;
+    display: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    min-width: 0;
+}
+
+.pboard-panel-time:has(input[name="scope"][value="fixed"]:checked) .pboard-days {
+    display: block;
+}
+
+.pboard-days legend {
+    padding: 0;
+    margin-bottom: 6px;
+    color: var(--muted);
+    font-size: 12px;
+}
+
+.pboard-days-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+
+.pboard-day {
+    position: relative;
+    cursor: pointer;
+}
+
+.pboard-day input {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.pboard-day span {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 40px;
+    height: 30px;
+    padding: 0 8px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-sm);
+    background: var(--surface);
+    color: var(--ink);
+    font-size: 12px;
+    text-transform: capitalize;
+}
+
+.pboard-day input:checked + span {
+    background: var(--brand);
+    border-color: var(--brand);
+    color: #fff;
+    font-weight: 600;
+}
+
+.pboard-day input:focus-visible + span {
+    box-shadow: var(--focus-ring);
+}
+
+.pboard-day:has(input:disabled) {
+    cursor: not-allowed;
+}
+
+.pboard-day input:disabled + span {
+    background: var(--off-bg);
+    border-color: transparent;
+    color: var(--muted);
+    text-decoration: line-through;
+}
+
+.pboard-days-all {
+    height: 30px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: var(--r-sm);
+    background: none;
+    color: var(--brand);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.pboard-days-all:hover {
+    background: var(--brand-soft);
+}
+
+.pboard-days .pboard-panel-note {
+    margin-top: 6px;
+}
+
 .pboard-fixed {
     display: flex;
     align-items: center;

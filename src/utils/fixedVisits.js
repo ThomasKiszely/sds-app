@@ -4,6 +4,7 @@
 // Rene funktioner, så reglerne kan testes uden database.
 
 const { endTimeFor } = require('./planningBoard');
+const { days: weekDays, daysLabels, daysShortLabels } = require('./dayEnum');
 
 // Date.getUTCDay() (0 = søndag) -> værdi i dayEnum
 const DAY_KEYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
@@ -99,7 +100,33 @@ function applyRuleToFollowing(following, oldRule, newRule) {
         }));
 }
 
+// Mandag først, som på tavlen
+const WEEK_ORDER = Object.values(weekDays);
+const inWeekOrder = (days) => WEEK_ORDER.filter(day => days.includes(day));
+
+// Dagene, der hører til samme aftale som rule: samme starttid og samme medarbejdere
+function agreementDays(planRules, rule) {
+    if (!rule) return [];
+    return inWeekOrder(planRules.filter(r => followsRule(r, rule)).map(r => r.day));
+}
+
+// "hver mandag", "man–fre" (tre eller flere dage i træk), "man, ons og fre"
+function daysText(days) {
+    const ordered = inWeekOrder(days);
+    if (ordered.length === 1) return `hver ${daysLabels[ordered[0]].toLowerCase()}`;
+    const first = WEEK_ORDER.indexOf(ordered[0]);
+    const inARow = ordered.every((day, i) => WEEK_ORDER.indexOf(day) === first + i);
+    const short = ordered.map(day => daysShortLabels[day]);
+    if (inARow && short.length >= 3) return `${short[0]}–${short[short.length - 1]}`;
+    return `${short.slice(0, -1).join(', ')} og ${short[short.length - 1]}`;
+}
+
 module.exports = {
+    DAY_KEYS,
+    WEEK_ORDER,
+    inWeekOrder,
+    agreementDays,
+    daysText,
     dayKeyOf,
     rulesByKey,
     followsRule,

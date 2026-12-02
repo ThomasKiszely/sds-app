@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-const { planSync, applyRuleToFollowing, rulesByKey, followsRule } = require('../src/utils/fixedVisits');
-const { parseIsoDate } = require('../src/utils/scheduleRules');
+const { planSync, applyRuleToFollowing, rulesByKey, followsRule, agreementDays, daysText } = require('../src/utils/fixedVisits');
+const { parseIsoDate, planDays } = require('../src/utils/scheduleRules');
 
 const d = parseIsoDate;
 const tuesday = d('2026-12-08');
@@ -74,5 +74,37 @@ describe('followsRule', () => {
         const two = { ...rule, employeeIds: ['anna', 'bo'] };
         expect(followsRule({ startTime: '07:00', employeeIds: ['bo', 'anna'] }, two)).toBe(true);
         expect(followsRule({ startTime: '07:00', employeeIds: ['bo'] }, two)).toBe(false);
+    });
+});
+
+describe('agreementDays', () => {
+    it('samler de dage, der har samme tid og medarbejdere', () => {
+        const rules = [
+            { ...rule, day: 'friday' }, { ...rule, day: 'monday' },
+            { ...rule, day: 'wednesday', employeeIds: ['bo'] },
+        ];
+        expect(agreementDays(rules, rule)).toEqual(['monday', 'friday']);
+        expect(agreementDays(rules, null)).toEqual([]);
+    });
+});
+
+describe('daysText', () => {
+    it('skriver dagene, som en planlægger ville sige dem', () => {
+        expect(daysText(['monday'])).toBe('hver mandag');
+        expect(daysText(['friday', 'monday', 'tuesday', 'wednesday', 'thursday'])).toBe('man–fre');
+        expect(daysText(['monday', 'wednesday', 'friday'])).toBe('man, ons og fre');
+        expect(daysText(['monday', 'tuesday'])).toBe('man og tirs');
+    });
+});
+
+describe('planDays', () => {
+    it('er de ugedage, planens linjer falder på, mandag først', () => {
+        const tasks = [
+            { frequency: 'weekly', category: 'cleaning', days: ['friday', 'monday'] },
+            { frequency: 'monthly', category: 'cleaning', days: ['wednesday'] },
+            { frequency: 'adHoc', category: 'cleaning', days: ['saturday'] },
+            { frequency: 'weekly', category: 'cleaning', days: [] },
+        ];
+        expect(planDays(tasks)).toEqual(['monday', 'wednesday', 'friday']);
     });
 });

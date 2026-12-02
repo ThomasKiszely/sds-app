@@ -7,6 +7,7 @@ const planningBoardService = require('../src/services/planningBoardService');
 const scheduledTaskRepo = require('../src/data/scheduledTaskRepo');
 const userRepo = require('../src/data/userRepo');
 const fixedVisitRepo = require('../src/data/fixedVisitRepo');
+const cleaningTaskRepo = require('../src/data/cleaningTaskRepo');
 
 const d = parseIsoDate;
 const monday = d('2026-12-07');
@@ -312,35 +313,112 @@ describe('planningBoardService', () => {
         expect(notice).toBe('Besøget er flyttet til tirsdag 15. december.');
     });
 
+    // Planens opgavelinjer: ugentligt på de givne dage
+    const planTasks = (...days) => vi.spyOn(cleaningTaskRepo, 'findActiveByPlanIds')
+        .mockResolvedValue([{ frequency: 'weekly', category: 'cleaning', days }]);
+
     it('gør tid og medarbejdere til en fast aftale og flytter de senere besøg med', async () => {
         mockWeek([scheduled({ employeeIds: [id(1)] })]);
+        planTasks('monday');
         vi.spyOn(scheduledTaskRepo, 'reschedule').mockResolvedValue({});
-        vi.spyOn(fixedVisitRepo, 'findOne').mockResolvedValue(null);
+        vi.spyOn(fixedVisitRepo, 'findByPlanIds').mockResolvedValue([]);
         const save = vi.spyOn(fixedVisitRepo, 'save').mockResolvedValue({});
-        vi.spyOn(scheduledTaskRepo, 'findFollowing').mockResolvedValue([
+        const following = vi.spyOn(scheduledTaskRepo, 'findFollowing').mockResolvedValue([
             { _id: id(40), startTime: null, employeeIds: [], expectedMinutes: 150 },
         ]);
         const apply = vi.spyOn(scheduledTaskRepo, 'applyChanges').mockResolvedValue({ updated: 1, removed: 0 });
 
-        const { notice } = await planningBoardService.reschedule({ weekStart: monday, taskId: id(10), date: monday, startTime: '07:00', fixed: true });
+        const { notice } = await planningBoardService.reschedule({ weekStart: monday, taskId: id(10), date: monday, startTime: '08:00', fixedDays: ['monday'] });
 
-        expect(save).toHaveBeenCalledWith(id(30), 'monday', { startTime: '07:00', employeeIds: [id(1)] });
-        expect(apply.mock.calls[0][0].updates[0].set).toEqual({ startTime: '07:00', endTime: '09:30', employeeIds: [id(1)] });
-        expect(notice).toBe('Fast hver mandag kl. 07:00 med Anna Holm. 1 senere besøg følger nu aftalen.');
+        expect(save).toHaveBeenCalledWith(id(30), 'monday', { startTime: '08:00', employeeIds: [id(1)] });
+        expect(following).toHaveBeenCalledWith(id(30), monday, 'monday');
+        expect(apply.mock.calls[0][0].updates[0].set).toEqual({ startTime: '08:00', endTime: '10:30', employeeIds: [id(1)] });
+        expect(notice).toBe('Fast hver mandag kl. 08:00 med Anna Holm. 1 senere besøg følger nu aftalen.');
+    });
+
+    it('gemmer aftalen for alle de valgte dage på én gang', async () => {
+        mockWeek([scheduled({ employeeIds: [id(1)] })]);
+        planTasks('monday', 'tuesday', 'thursday');
+        vi.spyOn(scheduledTaskRepo, 'reschedule').mockResolvedValue({});
+        vi.spyOn(fixedVisitRepo, 'findByPlanIds').mockResolvedValue([]);
+        const save = vi.spyOn(fixedVisitRepo, 'save').mockResolvedValue({});
+        vi.spyOn(scheduledTaskRepo, 'findFollowing').mockResolvedValue([]);
+        vi.spyOn(scheduledTaskRepo, 'applyChanges').mockResolvedValue({ updated: 0, removed: 0 });
+
+        const { notice } = await planningBoardService.reschedule({
+            weekStart: monday, taskId: id(10), date: monday, startTime: '08:00', fixedDays: ['thursday', 'monday', 'tuesday'],
+        });
+
+        expect(save.mock.calls.map(c => c[1])).toEqual(['monday', 'tuesday', 'thursday']);
+        expect(notice).toBe('Fast man, tirs og tors kl. 08:00 med Anna Holm.');
+    });
+
+    it('afviser og gemmer intet, når en medarbejder ikke arbejder en af dagene', async () => {
+        mockWeek([scheduled({ employeeIds: [id(1)] })]);
+        planTasks('monday', 'tuesday', 'wednesday', 'thursday', 'friday');
+        const update = vi.spyOn(scheduledTaskRepo, 'reschedule');
+        const save = vi.spyOn(fixedVisitRepo, 'save');
+
+        await expect(planningBoardService.reschedule({
+            weekStart: monday, taskId: id(10), date: monday, startTime: '08:00',
+            fixedDays: ['monday', 'tuesday', 'wednesday', 'thursday', 'friday'],
+        })).rejects.toMatchObject({
+            status: 409,
+            message: 'Den faste aftale er ikke gemt. Anna Holm arbejder ikke onsdag. Anna Holm arbejder ikke fredag. Fjern dagen eller medarbejderen, og gem igen.',
+        });
+        expect(update).not.toHaveBeenCalled();
+        expect(save).not.toHaveBeenCalled();
+    });
+
+    it('afviser et tidspunkt uden for medarbejderens arbejdstid', async () => {
+        mockWeek([scheduled({ employeeIds: [id(1)] })]);
+        planTasks('monday');
+
+        await expect(planningBoardService.reschedule({ weekStart: monday, taskId: id(10), date: monday, startTime: '07:00', fixedDays: ['monday'] }))
+            .rejects.toMatchObject({ message: expect.stringContaining('Anna Holm kan ikke mandag: uden for arbejdstid 08:00–16:00') });
+    });
+
+    it('afviser en dag, planen ikke har besøg på', async () => {
+        mockWeek([scheduled()]);
+        planTasks('monday');
+
+        await expect(planningBoardService.reschedule({ weekStart: monday, taskId: id(10), date: monday, startTime: '08:00', fixedDays: ['monday', 'saturday'] }))
+            .rejects.toMatchObject({ message: 'Planen har ikke besøg hver lørdag.' });
+    });
+
+    it('stopper aftalen på de dage, der ikke længere er valgt', async () => {
+        mockWeek([scheduled({ employeeIds: [id(1)] })]);
+        planTasks('monday', 'tuesday');
+        vi.spyOn(scheduledTaskRepo, 'reschedule').mockResolvedValue({});
+        const old = { startTime: '08:00', employeeIds: [id(1)] };
+        vi.spyOn(fixedVisitRepo, 'findByPlanIds').mockResolvedValue([{ ...old, day: 'monday' }, { ...old, day: 'tuesday' }]);
+        vi.spyOn(fixedVisitRepo, 'save').mockResolvedValue({});
+        const remove = vi.spyOn(fixedVisitRepo, 'remove').mockResolvedValue({});
+        vi.spyOn(scheduledTaskRepo, 'findFollowing').mockResolvedValue([]);
+        vi.spyOn(scheduledTaskRepo, 'applyChanges').mockResolvedValue({ updated: 0, removed: 0 });
+
+        const { notice } = await planningBoardService.reschedule({ weekStart: monday, taskId: id(10), date: monday, startTime: '09:00', fixedDays: ['monday'] });
+
+        expect(remove).toHaveBeenCalledWith(id(30), 'tuesday');
+        expect(notice).toBe('Fast hver mandag kl. 09:00 med Anna Holm. Aftalen gælder ikke længere hver tirsdag.');
     });
 
     it('gør ikke tidspunktet fast, når besøget samtidig flyttes til en anden dag', async () => {
         mockWeek([scheduled()]);
         const update = vi.spyOn(scheduledTaskRepo, 'reschedule');
 
-        await expect(planningBoardService.reschedule({ weekStart: monday, taskId: id(10), date: d('2026-12-08'), startTime: '07:00', fixed: true }))
+        await expect(planningBoardService.reschedule({ weekStart: monday, taskId: id(10), date: d('2026-12-08'), startTime: '07:00', fixedDays: ['tuesday'] }))
             .rejects.toMatchObject({ isUserError: true });
         expect(update).not.toHaveBeenCalled();
     });
 
-    it('rydder de senere besøg, der fulgte aftalen, når den stoppes', async () => {
+    it('stopper hele aftalen og rydder de senere besøg, der fulgte den', async () => {
         mockWeek([scheduled()]);
-        vi.spyOn(fixedVisitRepo, 'findOne').mockResolvedValue({ startTime: '07:00', employeeIds: [id(1)] });
+        const rule = { startTime: '07:00', employeeIds: [id(1)] };
+        vi.spyOn(fixedVisitRepo, 'findByPlanIds').mockResolvedValue([
+            { ...rule, day: 'monday' }, { ...rule, day: 'tuesday' }, { ...rule, day: 'wednesday' },
+            { startTime: '10:00', employeeIds: [], day: 'friday' },
+        ]);
         const remove = vi.spyOn(fixedVisitRepo, 'remove').mockResolvedValue({});
         vi.spyOn(scheduledTaskRepo, 'findFollowing').mockResolvedValue([
             { _id: id(40), startTime: '07:00', employeeIds: [id(1)], expectedMinutes: 150 },
@@ -350,8 +428,8 @@ describe('planningBoardService', () => {
 
         const { notice } = await planningBoardService.stopFixed({ weekStart: monday, taskId: id(10) });
 
-        expect(remove).toHaveBeenCalledWith(id(30), 'monday');
+        expect(remove.mock.calls.map(c => c[1])).toEqual(['monday', 'tuesday', 'wednesday']);
         expect(apply.mock.calls[0][0].updates.map(u => u.id)).toEqual([id(40)]);
-        expect(notice).toBe('Den faste aftale for mandage er stoppet. 1 senere besøg mangler nu tid og medarbejder.');
+        expect(notice).toBe('Den faste aftale man–ons er stoppet. 3 senere besøg mangler nu tid og medarbejder.');
     });
 });

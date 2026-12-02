@@ -1,4 +1,5 @@
 const ScheduledTask = require('../models/ScheduledTask');
+const { DAY_KEYS } = require('../utils/fixedVisits');
 const { scheduledTaskStatuses } = require('../utils/scheduledTaskStatus');
 
 async function insertMissing(visits) {
@@ -91,15 +92,15 @@ async function reschedule(id, { date, startTime, endTime }) {
     );
 }
 
-// Planens senere, ikke påbegyndte besøg på samme ugedag som after
-async function findFollowing(planId, after) {
+// Planens ikke påbegyndte besøg efter datoen after på ugedagen day (dayEnum)
+async function findFollowing(planId, after, day) {
     return ScheduledTask.find(
         {
             planId,
             date: { $gt: after },
             status: scheduledTaskStatuses.planned,
             // $dayOfWeek: 1 = søndag; getUTCDay: 0 = søndag
-            $expr: { $eq: [{ $dayOfWeek: '$date' }, after.getUTCDay() + 1] },
+            $expr: { $eq: [{ $dayOfWeek: '$date' }, DAY_KEYS.indexOf(day) + 1] },
         },
         { startTime: 1, employeeIds: 1, expectedMinutes: 1 }
     ).lean();

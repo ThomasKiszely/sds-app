@@ -251,6 +251,14 @@
         applySearch(boardEl());
     });
 
+    // "Alle dage": vælg alle de ugedage, planen har besøg på
+    document.addEventListener('click', function (evt) {
+        const btn = evt.target.closest?.('[data-all-days]');
+        if (!btn) return;
+        btn.closest('.pboard-days').querySelectorAll('input[name="fixedDays"]:not(:disabled)')
+            .forEach(input => { input.checked = true; });
+    });
+
     // Sluttiden i panelet følger starttiden: start + besøgets varighed (fra opgaverne)
     document.addEventListener('input', function (evt) {
         const start = evt.target;
@@ -312,8 +320,11 @@
     }
 
     // Afvist ændring: hent tavlen igen, så den viser det gemte. Fejlteksten vises af toast.js.
+    // Ikke fra panelet: dets knapper ændrer intet på forhånd, og planlæggerens valg
+    // (fx ugedagene i en fast aftale) skal blive stående, så de kan rettes og gemmes igen.
     document.body.addEventListener('htmx:responseError', function (evt) {
         if (!evt.detail.requestConfig?.path?.startsWith('/planningBoard/')) return;
+        if (evt.detail.elt?.closest?.('.pboard-panel')) return;
         const board = boardEl();
         if (!board) return;
         htmx.ajax('GET', `/planningBoard?week=${board.dataset.week}`, { target: '#content', swap: 'innerHTML' });

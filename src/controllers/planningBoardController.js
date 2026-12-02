@@ -5,6 +5,7 @@ const { timePattern } = require('../utils/timePattern');
 const { userError } = require('../utils/userError');
 const { formatDuration } = require('../utils/durationUtil');
 const { TRAVEL_MINUTES_BETWEEN_LOCATIONS } = require('../utils/planningBoard');
+const { DAY_KEYS } = require('../utils/fixedVisits');
 
 // ?week=YYYY-MM-DD (en hvilken som helst dag i ugen). Uden: indeværende uge.
 function weekStartFrom(value) {
@@ -88,6 +89,15 @@ const removeEmployee = action(
     planningBoardService.removeEmployee
 );
 
+// fixedDays=monday&fixedDays=friday, kun når "Fast" er valgt
+function fixedDaysFrom(body) {
+    if (body.scope !== 'fixed') return [];
+    const days = [].concat(body.fixedDays ?? []);
+    if (days.length === 0) throw userError('Vælg mindst én ugedag til den faste aftale.');
+    if (!days.every(day => DAY_KEYS.includes(day))) throw userError('Ugyldig ugedag.');
+    return [...new Set(days)];
+}
+
 // POST /planningBoard/move: ny dato og/eller nyt tidspunkt (træk af kortet eller panelet)
 const reschedule = action(
     body => {
@@ -97,8 +107,8 @@ const reschedule = action(
             date,
             // Sluttiden regnes ud fra besøgets opgaver
             startTime: requireTime(body.startTime, 'Angiv et gyldigt starttidspunkt.'),
-            // "Fast hver tirsdag": tidspunkt og medarbejdere gentages hver uge
-            fixed: body.scope === 'fixed',
+            // "Fast": tidspunkt og medarbejdere gentages hver uge på de valgte ugedage
+            fixedDays: fixedDaysFrom(body),
         };
     },
     planningBoardService.reschedule
