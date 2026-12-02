@@ -1,4 +1,5 @@
 const ScheduledTask = require('../models/ScheduledTask');
+const { scheduledTaskStatuses } = require('../utils/scheduledTaskStatus');
 
 async function insertMissing(visits) {
     const ops = visits.map(({ planId, date, ...rest}) => ({
@@ -13,13 +14,37 @@ async function insertMissing(visits) {
     return result.upsertedCount;
 }
 
-async function findByPeriod(from, to) {
-        return ScheduledTask.find({ date: { $gte: from, $lte: to } })
-            .populate('customerId', 'customerName')
-            .populate('locationId', 'name address')
-            .populate('planId', 'name')
-            .sort({ date: 1 })
-            .lean();
+// Ikke påbegyndte besøg i perioden: dem, synkroniseringen må overveje at ændre
+async function findPlanned(from, to) {
+    return ScheduledTask.find(
+        { date: { $gte: from, $lte: to }, status: scheduledTaskStatuses.planned },
+        { planId: 1, date: 1, startTime: 1, employeeIds: 1, expectedMinutes: 1 }
+    ).lean();
+}
+
+// Filter, der kun rammer besøget, hvis det stadig står, som da det blev læst.
+// Så går en samtidig ændring fra en planlægger ikke tabt.
+function unchangedSince(id, { startTime, employeeIds }) {
+    return {
+        _id: id,
+        status: scheduledTaskStatuses.planned,
+        startTime,
+        ...(employeeIds.length === 0 ? { 'employeeIds.0': { $exists: false } } : { employeeIds }),
+    };
+}
+
+/**
+ * Skriver ændringer fra utils/fixedVisits i én omgang.
+ * updates: [{ id, expect, set }], deletes: [{ id, expect }]
+ */
+async function applyChanges({ updates = [], deletes = [] }) {
+    const ops = [
+        ...updates.map(u => ({ updateOne: { filter: unchangedSince(u.id, u.expect), update: { $set: u.set } } })),
+        ...deletes.map(d => ({ deleteOne: { filter: unchangedSince(d.id, d.expect) } })),
+    ];
+    if (ops.length === 0) return { updated: 0, removed: 0 };
+    const result = await ScheduledTask.bulkWrite(ops, { ordered: false });
+    return { updated: result.modifiedCount, removed: result.deletedCount };
 }
 
 async function findByIdWithDetails(id) {
@@ -39,18 +64,55 @@ async function findForBoard(from, to) {
         .lean();
 }
 
-async function updatePlacement(id, { date, employeeIds, startTime }) {
+// Medarbejdere tilføjes og fjernes enkeltvis, så to planlæggere ikke overskriver hinanden
+async function addEmployee(id, employeeId, time) {
     return ScheduledTask.findByIdAndUpdate(
         id,
-        { date, employeeIds, startTime },
+        { $addToSet: { employeeIds: employeeId }, ...(time ? { $set: time } : {}) },
         { returnDocument: 'after', runValidators: true }
     );
 }
 
+async function removeEmployee(id, employeeId) {
+    return ScheduledTask.findByIdAndUpdate(
+        id,
+        { $pull: { employeeIds: employeeId } },
+        { returnDocument: 'after' }
+    );
+}
+
+// Dato og tidspunkt i én skrivning. Kaster MongoDB-fejl 11000,
+// hvis planen allerede har et besøg på datoen, og så ændres intet.
+async function reschedule(id, { date, startTime, endTime }) {
+    return ScheduledTask.findByIdAndUpdate(
+        id,
+        { date, startTime, endTime },
+        { returnDocument: 'after', runValidators: true }
+    );
+}
+
+// Planens senere, ikke påbegyndte besøg på samme ugedag som after
+async function findFollowing(planId, after) {
+    return ScheduledTask.find(
+        {
+            planId,
+            date: { $gt: after },
+            status: scheduledTaskStatuses.planned,
+            // $dayOfWeek: 1 = søndag; getUTCDay: 0 = søndag
+            $expr: { $eq: [{ $dayOfWeek: '$date' }, after.getUTCDay() + 1] },
+        },
+        { startTime: 1, employeeIds: 1, expectedMinutes: 1 }
+    ).lean();
+}
+
 module.exports = {
     insertMissing,
-    findByPeriod,
+    findPlanned,
+    applyChanges,
     findByIdWithDetails,
     findForBoard,
-    updatePlacement,
+    addEmployee,
+    removeEmployee,
+    reschedule,
+    findFollowing,
 };

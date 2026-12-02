@@ -1,0 +1,148 @@
+<%
+    // Det åbne besøg. Tegnes ind i #overlay med hvert svar fra tavlen (hx-swap-oob),
+    // så panel og tavle altid viser det samme. Tavlen bag panelet kan stadig bruges.
+    const v = panel;
+    const vals = (extra = {}) => JSON.stringify({ week: board.weekStart, taskId: v.id, panel: v.id, ...extra });
+    const hoursText = (minutes) => (minutes / 60).toLocaleString('da-DK', { maximumFractionDigits: 1 });
+    const statusText = { unstaffed: 'Mangler medarbejder', warn: 'Konflikt', ok: 'Bemandet' }[v.status];
+    const timeRange = v.startTime ? `kl. ${v.startTime}–${v.endTime}` : '';
+    // Samme regel som visitMinutes i utils/planningBoard.js
+    const durationMinutes = Math.max(v.expectedMinutes, 30);
+%>
+<aside class="pboard-panel" data-pboard-panel="<%= v.id %>" data-keep-open role="dialog" aria-labelledby="pboardPanelTitle">
+    <header class="pboard-panel-head">
+        <div class="pboard-panel-titles">
+            <span class="pboard-panel-over">Besøg · <%= v.dateLong %></span>
+            <h2 id="pboardPanelTitle"><%= v.customerName %></h2>
+            <span class="pboard-panel-address"><%= [v.locationName, v.address].filter(Boolean).join(' · ') %></span>
+            <span class="pboard-pill is-<%= v.status %>"><%= statusText %></span>
+        </div>
+        <button type="button" class="pboard-icon-btn pboard-panel-close" data-close-modal aria-label="Luk panelet"><%- icon('x') %></button>
+    </header>
+
+    <div class="pboard-panel-body">
+        <section class="pboard-panel-section">
+            <h3><%- icon('clock-3') %> Tidspunkt</h3>
+            <%# Sluttiden vælges ikke: den følger af starttiden og besøgets opgaver %>
+            <form id="pboard-panel-form" class="pboard-panel-time" data-time-form data-duration="<%= durationMinutes %>">
+                <input type="hidden" name="week" value="<%= board.weekStart %>">
+                <input type="hidden" name="taskId" value="<%= v.id %>">
+                <input type="hidden" name="panel" value="<%= v.id %>">
+                <label>Dato <input type="date" name="date" value="<%= v.isoDate %>" required></label>
+                <label>Fra <input type="time" name="startTime" value="<%= v.startTime || '' %>" required></label>
+                <span class="pboard-panel-end">Til <output name="endTime" data-end-time><%= v.endTime || '–' %></output></span>
+                <p class="pboard-panel-note"><%- icon('timer') %> Varer <%= formatDuration(durationMinutes) %> ud fra opgaverne<% if (v.expectedMinutes === 0) { %> (planen mangler forventet tid)<% } %></p>
+                <% if (v.planName) { %>
+                    <p class="pboard-panel-note"><%- icon('calendar-days') %> Rengøringsplan: <%= v.planName %></p>
+                <% } %>
+                <%# "Fast": tidspunktet og de medarbejdere, der står på besøget nu, gentages hver uge %>
+                <div class="pboard-segment" role="radiogroup" aria-label="Gælder for">
+                    <label><input type="radio" name="scope" value="" checked> Kun dette besøg</label>
+                    <label><input type="radio" name="scope" value="fixed"> Fast hver <%= v.weekDayLong %></label>
+                </div>
+            </form>
+
+            <% if (v.fixed) { %>
+                <div class="pboard-fixed<%= v.fixed.followedHere ? '' : ' is-exception' %>">
+                    <%- icon('calendar-days') %>
+                    <span>
+                        <strong>Fast hver <%= v.weekDayLong %> kl. <%= v.fixed.startTime %></strong>
+                        <%= v.fixed.employeeNames ? `med ${v.fixed.employeeNames}` : 'uden faste medarbejdere' %>
+                        <% if (!v.fixed.followedHere) { %><small>Dette besøg er lavet om og følger ikke aftalen.</small><% } %>
+                    </span>
+                    <button type="button" class="pboard-person-btn"
+                            hx-post="/planningBoard/fixed/stop" hx-target="#content"
+                            hx-vals='<%- vals() %>'>Stop</button>
+                </div>
+            <% } %>
+        </section>
+
+        <section class="pboard-panel-section">
+            <h3><%- icon('users') %> Medarbejdere <span class="pboard-panel-extra"><%= v.employees.length %> tildelt</span></h3>
+
+            <% if (v.employees.length) { %>
+                <ul class="pboard-people">
+                    <% v.employees.forEach(e => { %>
+                        <li class="pboard-person is-assigned">
+                            <span class="avatar"><%= initials(e.fullName) %></span>
+                            <span class="pboard-person-text">
+                                <strong><%= e.fullName %></strong>
+                                <% if (e.warnings.length) { %>
+                                    <span class="is-warn"><%= e.warnings.join(' · ') %></span>
+                                <% } else { %>
+                                    <span>Tildelt</span>
+                                <% } %>
+                            </span>
+                            <button type="button" class="pboard-person-btn" aria-label="Fjern <%= e.fullName %>"
+                                    hx-post="/planningBoard/unassign" hx-target="#content"
+                                    hx-vals='<%- vals({ employeeId: e.id }) %>'>Fjern</button>
+                        </li>
+                    <% }) %>
+                </ul>
+            <% } %>
+
+            <div class="pboard-panel-drop" data-drop-task="<%= v.id %>" data-conflicts="<%= JSON.stringify(v.conflicts) %>" data-available="<%= v.availableEmployeeIds.join(' ') %>">
+                <%- icon('users') %> <span class="pboard-card-drop-text">Træk en medarbejder hertil, eller vælg et forslag</span>
+                <span class="pboard-card-drop" aria-hidden="true"></span>
+            </div>
+
+            <% if (v.suggestions.length) { %>
+                <p class="pboard-panel-label">Forslag til <%= v.weekDayLong %> <%= timeRange %></p>
+                <ul class="pboard-people">
+                    <% v.suggestions.forEach(s => { %>
+                        <li class="pboard-person<%= s.bestMatch ? ' is-best' : '' %>">
+                            <span class="avatar"><%= initials(s.fullName) %></span>
+                            <span class="pboard-person-text">
+                                <span class="pboard-person-line">
+                                    <strong><%= s.fullName %></strong>
+                                    <% if (s.bestMatch) { %><span class="pboard-tag">Bedste match</span><% } %>
+                                </span>
+                                <% if (s.conflict) { %>
+                                    <span class="is-warn"><%= s.conflict %></span>
+                                <% } else if (!s.available) { %>
+                                    <span class="is-warn">Flere timer end kontrakten</span>
+                                <% } else { %>
+                                    <span>Ledig<% if (s.freeMinutes !== null) { %> · <%= hoursText(s.freeMinutes) %> t ledig i ugen<% } %></span>
+                                <% } %>
+                            </span>
+                            <% if (!s.conflict) { %>
+                                <button type="button" class="pboard-person-btn"
+                                        hx-post="/planningBoard/assign" hx-target="#content"
+                                        hx-vals='<%- vals({ employeeId: s.id }) %>'><%- icon('plus') %> Tilføj</button>
+                            <% } %>
+                        </li>
+                    <% }) %>
+                </ul>
+            <% } %>
+        </section>
+
+        <section class="pboard-panel-section">
+            <h3><%- icon('list-checks') %> Opgaver ved besøget <span class="pboard-panel-extra"><%= formatDuration(v.expectedMinutes) %> i alt</span></h3>
+            <% if (v.expectedMinutes === 0) { %>
+                <p class="pboard-panel-warn"><%- icon('circle-alert') %> Planen mangler forventet tid.</p>
+            <% } %>
+            <% if (v.lines.length === 0) { %>
+                <p class="pboard-panel-note">Ingen opgavelinjer på besøget.</p>
+            <% } else { %>
+                <ul class="pboard-lines">
+                    <% v.lines.forEach(line => { %>
+                        <li>
+                            <span>
+                                <%= line.name %>
+                                <% if (line.roomName) { %><small><%= line.roomName %></small><% } %>
+                            </span>
+                            <span class="pboard-lines-time"><%= formatDuration(line.minutes) %></span>
+                        </li>
+                    <% }) %>
+                </ul>
+            <% } %>
+        </section>
+    </div>
+
+    <footer class="pboard-panel-foot">
+        <span class="pboard-push"></span>
+        <button type="button" class="btn-secondary pboard-panel-btn" data-close-modal>Luk</button>
+        <button type="button" class="btn-primary pboard-panel-btn"
+                hx-post="/planningBoard/move" hx-include="#pboard-panel-form" hx-target="#content">Gem</button>
+    </footer>
+</aside>

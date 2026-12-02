@@ -1,12 +1,17 @@
 const { icon } = require('./icons');
 const { roleGroups } = require('./userRoles');
 
+// Navneendelser, der ikke er et efternavn ("Christopher Montgomery III" -> "CM")
+const NAME_SUFFIXES = /^(jr\.?|sr\.?|ii|iii|iv)$/i;
+
 // Initialer til avatarer: "Anna Holm" -> "AH"
 function initials(name) {
     if (!name) return '?';
-    const parts = String(name).trim().split(/\s+/);
-    const first = parts[0] ? parts[0][0] : '';
-    const last = parts.length > 1 ? parts[parts.length - 1][0] : '';
+    const parts = String(name).trim().split(/\s+/).filter(p => p && !NAME_SUFFIXES.test(p));
+    // Array.from tager hele tegn, så emoji og sammensatte bogstaver ikke deles
+    const firstChar = (word) => (word ? Array.from(word)[0] : '');
+    const first = firstChar(parts[0]);
+    const last = parts.length > 1 ? firstChar(parts[parts.length - 1]) : '';
     return (first + last).toUpperCase() || '?';
 }
 

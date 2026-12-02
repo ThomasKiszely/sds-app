@@ -1,6 +1,6 @@
 <%
+    const HOUR_PX = 50;
     const hours = (minutes) => (minutes / 60).toLocaleString('da-DK', { maximumFractionDigits: 1 });
-    const clock = (minutes) => `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, '0')}`;
     const shortDate = (iso) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('da-DK', { day: 'numeric', month: 'short', timeZone: 'UTC' });
     const weekNumber = (iso) => {
         // ISO-ugenummer: ugen med torsdagen
@@ -9,82 +9,190 @@
         const firstThursday = new Date(Date.UTC(d.getUTCFullYear(), 0, 4));
         return 1 + Math.round(((d - firstThursday) / 86400000 - 3 + ((firstThursday.getUTCDay() + 6) % 7)) / 7);
     };
+    const toMin = (time) => { const [h, m] = time.split(':').map(Number); return h * 60 + m; };
+    const firstName = (name) => String(name).split(' ')[0];
+
+    const allVisits = board.days.flatMap(d => d.visits);
     const lastDay = board.days[board.days.length - 1].date;
+    const axisMinutes = board.axis.fromHour * 60;
+    const axisHours = board.axis.toHour - board.axis.fromHour;
+    // Lørdag og søndag vises kun, når der er besøg
+    const shownDays = board.days.filter((d, i) => i < 5 || d.visits.length > 0);
+    const hiddenDays = board.days.filter(d => !shownDays.includes(d));
+    const hasUntimed = allVisits.some(v => !v.startTime);
+    const dayLetters = ['M', 'T', 'O', 'T', 'F', 'L', 'S'];
+    const openId = panel ? panel.id : null;
+
+    const metaLine = (v) => {
+        if (v.status === 'unstaffed') return `${v.startTime || 'Uden tidspunkt'} · mangler medarbejder`;
+        const time = v.startTime ? `${v.startTime}–${v.endTime}` : 'Uden tidspunkt';
+        return v.locationName ? `${time} · ${v.locationName}` : time;
+    };
+    const cardTitle = (v) => [
+        v.customerName,
+        metaLine(v),
+        ...v.employees.map(e => [e.fullName, ...e.warnings].join(': ')),
+    ].join('\n');
+    const durationOf = (v) => (v.startTime ? toMin(v.endTime) - toMin(v.startTime) : Math.max(v.expectedMinutes, 30));
+%>
+<%
+    // Ét besøgskort. Med tidspunkt placeres det på tidsaksen, ellers i rækken "Uden tid".
+    const card = (v) => {
+        const style = v.startTime
+            ? `top:${((toMin(v.startTime) - axisMinutes) * HOUR_PX) / 60 + 2}px;`
+              + `height:${Math.max((durationOf(v) * HOUR_PX) / 60 - 4, 20)}px;`
+              + `--lane:${v.lane};--lanes:${v.lanes}`
+            : '';
+        const short = v.startTime && durationOf(v) < 50;
+        return { style, short };
+    };
 %>
 <article class="standard planning-board-page" data-nav-path="/planningBoard" style="max-width: none">
-    <header class="page-header">
-        <div class="page-title-row" style="align-items: center">
-            <h1>Uge <%= weekNumber(board.weekStart) %></h1>
-            <span class="page-count"><%= shortDate(board.weekStart) %> – <%= shortDate(lastDay) %></span>
-            <button type="button" class="btn-small" aria-label="Forrige uge"
+    <header class="pboard-head">
+        <h1>Uge <%= weekNumber(board.weekStart) %></h1>
+        <span class="pboard-dates"><%= shortDate(board.weekStart) %> – <%= shortDate(lastDay) %></span>
+        <div class="pboard-nav">
+            <button type="button" class="pboard-icon-btn" aria-label="Forrige uge"
                     hx-get="/planningBoard?week=<%= prevWeek %>" hx-target="#content"><%- icon('chevron-left') %></button>
-            <button type="button" class="btn-small" aria-label="Næste uge"
+            <button type="button" class="pboard-icon-btn" aria-label="Næste uge"
                     hx-get="/planningBoard?week=<%= nextWeek %>" hx-target="#content"><%- icon('chevron-right') %></button>
+            <button type="button" class="pboard-today-btn" hx-get="/planningBoard" hx-target="#content">I dag</button>
         </div>
+        <span class="pboard-push"></span>
+        <% if (allVisits.length > 0) { %>
+            <div class="pboard-filter" role="group" aria-label="Vis besøg">
+                <button type="button" data-filter="all" aria-pressed="true">
+                    Alle besøg <span class="pboard-count"><%= allVisits.length %></span>
+                </button>
+                <button type="button" data-filter="unstaffed" aria-pressed="false">
+                    Mangler medarbejder
+                    <span class="pboard-count<%= board.unassignedCount ? ' is-brand' : '' %>"><%= board.unassignedCount %></span>
+                </button>
+            </div>
+        <% } %>
     </header>
 
+    <% if (allVisits.length === 0) { %>
+        <div class="notice planning-board-message">
+            <%- icon('info') %>
+            <span>Ingen besøg i ugen. Besøgene kommer fra kundernes accepterede rengøringsplaner.</span>
+        </div>
+    <% } %>
     <% if (warnings && warnings.length > 0) { %>
-        <div class="notice planning-board-warning" role="alert">
+        <div class="notice planning-board-message" role="alert">
             <%- icon('circle-alert') %>
             <span><strong>Advarsel:</strong> <%= warnings.join(' · ') %></span>
         </div>
     <% } %>
-
-    <div data-planning-board data-week="<%= board.weekStart %>">
-        <p style="margin-bottom: 8px">
-            <strong>Ikke besat</strong>
-            <span class="muted" style="font-size: 12px"><%= board.unassigned.length %> besøg · træk dem ind på tavlen</span>
-        </p>
-        <div class="unplanned pb-dropzone" data-employee-id="">
-            <% board.unassigned.forEach(card => { %>
-                <div class="job" data-task-id="<%= card.id %>" data-date="<%= card.date %>">
-                    <strong><%= card.customerName %></strong>
-                    <span><%= board.days.find(d => d.date === card.date).label %> · <%= formatDuration(card.minutes) %><% if (card.locationName) { %> · <%= card.locationName %><% } %></span>
-                </div>
-            <% }) %>
-            <% if (board.unassigned.length === 0) { %>
-                <p class="muted pb-empty">Alle besøg i ugen er besat.</p>
-            <% } %>
+    <% if (notice) { %>
+        <div class="notice notice-ok planning-board-message" role="status">
+            <%- icon('check') %> <span><%= notice %></span>
         </div>
+    <% } %>
 
-        <% if (board.rows.length === 0) { %>
-            <div class="empty-state">Der er ingen medarbejdere at planlægge. Opret medarbejdere under <strong>Medarbejdere</strong>.</div>
-        <% } else { %>
-            <div class="plan-board" style="--pb-days: <%= board.days.length %>">
-                <div class="pb-head"></div>
-                <% board.days.forEach(day => { %>
-                    <div class="pb-head"><%= day.label %> <span><%= hours(day.plannedMinutes) %> t</span></div>
-                <% }) %>
-
-                <% board.rows.forEach(row => { %>
-                    <div class="pb-person<%= row.warnings.length ? ' is-warn' : '' %>">
-                        <span class="avatar"><%= initials(row.employee.fullName) %></span>
-                        <div>
-                            <strong><%= row.employee.fullName %></strong>
-                            <span>
-                                <%= hours(row.plannedMinutes) %><% if (row.contractMinutes) { %>/<%= hours(row.contractMinutes) %><% } %> t · kørsel <%= clock(row.travelMinutes) %>
+    <div class="pboard-layout" data-planning-board data-week="<%= board.weekStart %>"
+         data-axis-from="<%= board.axis.fromHour %>" data-axis-to="<%= board.axis.toHour %>" data-hour-px="<%= HOUR_PX %>">
+        <aside class="pboard-staff" aria-label="Medarbejdere">
+            <div class="pboard-staff-top">
+                <h2>Medarbejdere</h2>
+                <label class="pboard-search">
+                    <%- icon('search') %>
+                    <input type="search" placeholder="Søg medarbejder" aria-label="Søg medarbejder" data-staff-search>
+                </label>
+            </div>
+            <% if (board.staff.length === 0) { %>
+                <p class="pboard-staff-empty">Ingen medarbejdere at planlægge. Opret dem under <strong>Medarbejdere</strong>.</p>
+            <% } %>
+            <ul class="pboard-staff-list">
+                <% board.staff.forEach(member => {
+                    const contract = member.contractMinutes;
+                    const full = contract !== null && member.plannedMinutes >= contract;
+                    const fill = contract ? Math.min(member.plannedMinutes / contract, 1) : 0;
+                %>
+                    <li class="pboard-staff-member" draggable="true"
+                        data-employee-id="<%= member.id %>" data-name="<%= member.fullName %>"
+                        title="<%= [member.fullName, ...member.warnings].join(' – ') %>">
+                        <span class="avatar"><%= initials(member.fullName) %></span>
+                        <span class="pboard-staff-info">
+                            <span class="pboard-staff-line">
+                                <strong><%= member.fullName %></strong>
+                                <span class="pboard-hours<%= full ? ' is-full' : '' %>"><%= hours(member.plannedMinutes) %><% if (contract !== null) { %>/<%= hours(contract) %><% } %> t</span>
                             </span>
-                            <% row.warnings.forEach(w => { %><span class="pb-warn-text"><%= w %></span><% }) %>
-                        </div>
-                    </div>
-                    <% row.cells.forEach(cell => { %>
-                        <div class="pb-cell pb-dropzone<%= cell.worksThisDay ? '' : ' is-off' %>"
-                             data-employee-id="<%= row.employee.id %>" data-date="<%= cell.date %>">
-                            <% cell.cards.forEach(card => { %>
-                                <div class="job<%= card.warnings.length ? ' is-warn' : '' %>" data-task-id="<%= card.id %>" data-date="<%= card.date %>"
-                                     <% if (card.warnings.length) { %>title="<%= card.warnings.join(', ') %>"<% } %>>
-                                    <strong><%= card.customerName %></strong>
-                                    <span><%= card.startTime || '--:--' %> · <%= formatDuration(card.minutes) %></span>
-                                    <% card.warnings.forEach(w => { %><span class="pb-warn-text"><%= w %></span><% }) %>
-                                </div>
-                            <% }) %>
+                            <% if (contract !== null) { %>
+                                <span class="pboard-bar"><span class="<%= full ? 'is-full' : '' %>" style="width: <%= Math.round(fill * 100) %>%"></span></span>
+                            <% } %>
+                            <span class="pboard-workdays" aria-label="Arbejdsdage">
+                                <% member.worksOn.forEach((works, i) => { %><span class="<%= works ? 'is-on' : '' %>"><%= dayLetters[i] %></span><% }) %>
+                            </span>
+                            <% if (member.travelMinutes > 0) { %><span class="pboard-staff-sub">Kørsel ca. <%= hours(member.travelMinutes) %> t</span><% } %>
+                            <% member.warnings.forEach(w => { %><span class="pboard-staff-sub is-warn"><%= w %></span><% }) %>
+                        </span>
+                    </li>
+                <% }) %>
+            </ul>
+            <footer class="pboard-staff-foot">
+                <%- icon('info') %>
+                <span>Køretid regnes som <%= travelEstimateMinutes %> min ved adresseskift.</span>
+            </footer>
+        </aside>
+
+        <section class="pboard-cal" aria-label="Ugens besøg" style="--days: <%= shownDays.length %>; --hour: <%= HOUR_PX %>px; --hours: <%= axisHours %>">
+            <div class="pboard-cal-scroll">
+                <div class="pboard-cal-grid">
+                    <div class="pboard-corner"></div>
+                    <% shownDays.forEach(day => {
+                        const missing = day.visits.filter(v => v.status === 'unstaffed').length;
+                        const isToday = day.date === todayIso;
+                    %>
+                        <div class="pboard-day-head<%= isToday ? ' is-today' : '' %>">
+                            <span class="pboard-day-line">
+                                <span class="pboard-day-name"><%= day.weekDay %></span>
+                                <span class="pboard-day-num"><%= day.dayOfMonth %></span>
+                            </span>
+                            <span class="pboard-day-status<%= missing ? ' is-brand' : '' %>">
+                                <% if (day.visits.length === 0) { %>Ingen besøg<% } else { %><%= day.visits.length %> besøg<% if (missing) { %> · <%= missing %> mangler<% } %><% } %>
+                            </span>
                         </div>
                     <% }) %>
-                <% }) %>
+
+                    <% if (hasUntimed) { %>
+                        <div class="pboard-untimed-label">Uden tid</div>
+                        <% shownDays.forEach(day => { %>
+                            <div class="pboard-untimed" data-date="<%= day.date %>">
+                                <% day.visits.filter(v => !v.startTime).forEach(v => { %>
+                                    <%- include('_card', { v, layout: card(v), metaLine, cardTitle, durationOf, openId, board, initials }) %>
+                                <% }) %>
+                            </div>
+                        <% }) %>
+                    <% } %>
+
+                    <div class="pboard-times" aria-hidden="true">
+                        <% for (let h = board.axis.fromHour; h < board.axis.toHour; h++) { %>
+                            <span style="top: <%= (h - board.axis.fromHour) * HOUR_PX %>px"><%= String(h).padStart(2, '0') %></span>
+                        <% } %>
+                    </div>
+                    <% shownDays.forEach(day => { %>
+                        <div class="pboard-col<%= day.date === todayIso ? ' is-today' : '' %>" data-date="<%= day.date %>">
+                            <% day.visits.filter(v => v.startTime).forEach(v => { %>
+                                <%- include('_card', { v, layout: card(v), metaLine, cardTitle, durationOf, openId, board, initials }) %>
+                            <% }) %>
+                            <% if (day.date === todayIso) { %><span class="pboard-now" hidden></span><% } %>
+                        </div>
+                    <% }) %>
+                </div>
             </div>
-            <p class="muted" style="font-size: 12px; margin-top: 8px">
-                Køretid er et estimat: <%= travelEstimateMinutes %> min, hver gang medarbejderen skifter adresse.
-            </p>
-        <% } %>
+            <footer class="pboard-cal-foot">
+                <span class="pboard-legend is-ok">Bemandet</span>
+                <span class="pboard-legend is-unstaffed">Mangler medarbejder</span>
+                <span class="pboard-legend is-warn">Konflikt</span>
+                <span class="pboard-push"></span>
+                <% if (hiddenDays.length) { %>
+                    <span><%= hiddenDays.length === 2 ? 'Weekend' : hiddenDays[0].weekDay %> skjult · ingen besøg</span>
+                <% } %>
+            </footer>
+        </section>
     </div>
 </article>
+<% if (panelRequested) { %>
+    <div id="overlay" hx-swap-oob="innerHTML"><% if (panel) { %><%- include('_visitPanel') %><% } %></div>
+<% } %>

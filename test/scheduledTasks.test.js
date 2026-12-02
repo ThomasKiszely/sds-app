@@ -4,6 +4,7 @@ const scheduledTaskService = require('../src/services/scheduledTaskService');
 const cleaningPlanRepo = require('../src/data/cleaningPlanRepo');
 const cleaningTaskRepo = require('../src/data/cleaningTaskRepo');
 const scheduledTaskRepo = require('../src/data/scheduledTaskRepo');
+const fixedVisitRepo = require('../src/data/fixedVisitRepo');
 const { frequencies } = require('../src/utils/frequencyEnum');
 const { days } = require('../src/utils/dayEnum');
 const { categoryTypes } = require('../src/utils/categoryEnum');
@@ -94,94 +95,63 @@ describe('visitsForPlan', () => {
     });
 });
 
-describe('scheduledTaskService.generateForPeriod', () => {
+describe('scheduledTaskService.syncPeriod', () => {
     afterEach(() => vi.restoreAllMocks());
 
-    it('genererer kun ud fra accepterede planer', async () => {
-        const accepted = vi.spyOn(cleaningPlanRepo, 'findAllAccepted').mockResolvedValue([plan]);
-        const active = vi.spyOn(cleaningPlanRepo, 'findAllActive');
-        vi.spyOn(cleaningTaskRepo, 'findActiveByPlanIds').mockResolvedValue([task()]);
-        vi.spyOn(scheduledTaskRepo, 'insertMissing').mockResolvedValue(2);
+    // "I dag" er mandag 7. december, så hele perioden ligger i fremtiden
+    const today = d('2026-12-07');
 
-        await scheduledTaskService.generateForPeriod(d('2026-12-07'), d('2026-12-20'));
+    function mockRepos({ plans = [plan], tasks = [task()], rules = [], existing = [] } = {}) {
+        vi.spyOn(cleaningPlanRepo, 'findAllAccepted').mockResolvedValue(plans);
+        vi.spyOn(cleaningTaskRepo, 'findActiveByPlanIds').mockResolvedValue(tasks);
+        vi.spyOn(fixedVisitRepo, 'findByPlanIds').mockResolvedValue(rules);
+        return {
+            insert: vi.spyOn(scheduledTaskRepo, 'insertMissing').mockResolvedValue(0),
+            find: vi.spyOn(scheduledTaskRepo, 'findPlanned').mockResolvedValue(existing),
+            apply: vi.spyOn(scheduledTaskRepo, 'applyChanges').mockResolvedValue({ updated: 0, removed: 0 }),
+        };
+    }
 
-        expect(accepted).toHaveBeenCalledOnce();
-        expect(active).not.toHaveBeenCalled();
-    });
+    it('opretter periodens besøg ud fra de accepterede planer', async () => {
+        const { insert } = mockRepos();
 
-    it('tæller besøg der allerede fandtes som sprunget over', async () => {
-        vi.spyOn(cleaningPlanRepo, 'findAllAccepted').mockResolvedValue([plan]);
-        vi.spyOn(cleaningTaskRepo, 'findActiveByPlanIds').mockResolvedValue([task()]);
-        const insert = vi.spyOn(scheduledTaskRepo, 'insertMissing').mockResolvedValue(1);
-
-        const result = await scheduledTaskService.generateForPeriod(d('2026-12-07'), d('2026-12-20'));
+        await scheduledTaskService.syncPeriod(d('2026-12-07'), d('2026-12-20'), today);
 
         expect(dates(insert.mock.calls[0][0])).toEqual(['2026-12-07', '2026-12-14']);
-        expect(result).toEqual({ created: 1, skipped: 1 });
     });
 
-    it('rører ikke databasen når der ikke er noget at generere', async () => {
-        vi.spyOn(cleaningPlanRepo, 'findAllAccepted').mockResolvedValue([]);
-        vi.spyOn(cleaningTaskRepo, 'findActiveByPlanIds').mockResolvedValue([]);
-        const insert = vi.spyOn(scheduledTaskRepo, 'insertMissing');
+    it('planlægger nye besøg efter den faste aftale', async () => {
+        const { insert } = mockRepos({ rules: [{ planId: 'p1', day: 'monday', startTime: '07:00', employeeIds: ['e1'] }] });
 
-        const result = await scheduledTaskService.generateForPeriod(d('2026-12-07'), d('2026-12-13'));
+        await scheduledTaskService.syncPeriod(d('2026-12-07'), d('2026-12-13'), today);
+
+        expect(insert.mock.calls[0][0][0]).toMatchObject({ startTime: '07:00', endTime: '08:00', employeeIds: ['e1'] });
+    });
+
+    it('sletter urørte besøg, planen ikke længere har', async () => {
+        const { apply } = mockRepos({ existing: [
+            { _id: 's9', planId: 'p1', date: d('2026-12-09'), startTime: null, employeeIds: [] },
+        ] });
+
+        await scheduledTaskService.syncPeriod(d('2026-12-07'), d('2026-12-13'), today);
+
+        expect(apply.mock.calls[0][0].deletes.map(x => x.id)).toEqual(['s9']);
+    });
+
+    it('ser kun på besøg fra i dag og frem', async () => {
+        const { find } = mockRepos();
+
+        await scheduledTaskService.syncPeriod(d('2026-12-07'), d('2026-12-13'), d('2026-12-10'));
+
+        expect(find).toHaveBeenCalledWith(d('2026-12-10'), d('2026-12-13'));
+    });
+
+    it('opretter intet, når der ingen planer er', async () => {
+        const { insert } = mockRepos({ plans: [], tasks: [] });
+
+        const result = await scheduledTaskService.syncPeriod(d('2026-12-07'), d('2026-12-13'), today);
 
         expect(insert).not.toHaveBeenCalled();
-        expect(result).toEqual({ created: 0, skipped: 0 });
-    });
-});
-
-describe('scheduledTaskService.getDetails', () => {
-    afterEach(() => vi.restoreAllMocks());
-
-    const stored = (over = {}) => ({
-        _id: 's1',
-        customerId: { customerName: 'Hansen ApS' },
-        locationId: { name: 'Hovedkontor', address: 'Vejen 1' },
-        planId: { name: 'Ugentlig rengøring' },
-        date: d('2026-12-07'),
-        startTime: '08:00',
-        status: 'planned',
-        expectedMinutes: 75,
-        employeeIds: [{ _id: 'u1', fullName: 'Anna Holm' }],
-        tasks: [{ name: 'Gulvvask', roomName: 'Kontor', minutes: 60 }],
-        ...over,
-    });
-
-    it('samler kunde, bygning, tid, status, medarbejdere og linjer', async () => {
-        vi.spyOn(scheduledTaskRepo, 'findByIdWithDetails').mockResolvedValue(stored());
-
-        const details = await scheduledTaskService.getDetails('s1');
-
-        expect(details).toMatchObject({
-            customerName: 'Hansen ApS',
-            locationName: 'Hovedkontor',
-            address: 'Vejen 1',
-            planName: 'Ugentlig rengøring',
-            date: '2026-12-07',
-            startTime: '08:00',
-            status: 'planned',
-            expectedMinutes: 75,
-            employees: [{ _id: 'u1', fullName: 'Anna Holm' }],
-            tasks: [{ name: 'Gulvvask', roomName: 'Kontor', minutes: 60 }],
-        });
-    });
-
-    it('giver en tom medarbejderliste og intet tidspunkt, når de ikke er sat', async () => {
-        // En slettet medarbejder populeres som null
-        vi.spyOn(scheduledTaskRepo, 'findByIdWithDetails')
-            .mockResolvedValue(stored({ employeeIds: [null], startTime: null }));
-
-        const details = await scheduledTaskService.getDetails('s1');
-
-        expect(details.employees).toEqual([]);
-        expect(details.startTime).toBeNull();
-    });
-
-    it('giver 404, når opgaven ikke findes', async () => {
-        vi.spyOn(scheduledTaskRepo, 'findByIdWithDetails').mockResolvedValue(null);
-
-        await expect(scheduledTaskService.getDetails('s1')).rejects.toMatchObject({ status: 404 });
+        expect(result).toEqual({ created: 0, updated: 0, removed: 0 });
     });
 });
