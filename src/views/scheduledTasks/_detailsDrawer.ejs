@@ -1,0 +1,94 @@
+<%
+    const dateLabel = (() => {
+        const text = new Date(`${task.date}T00:00:00Z`).toLocaleDateString('da-DK', {
+            weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC',
+        });
+        return text.charAt(0).toUpperCase() + text.slice(1);
+    })();
+
+    const statusBadge = {
+        planned: 'badge-brand',
+        inProgress: 'badge-warn',
+        completed: 'badge-ok',
+    };
+%>
+<div class="overlay overlay-drawer">
+    <aside class="overlay-content modal-card drawer-panel" role="dialog" aria-modal="true" aria-labelledby="scheduledTaskTitle">
+        <div class="modal-header">
+            <div>
+                <h2 id="scheduledTaskTitle"><%= task.customerName %></h2>
+                <p class="page-sub"><%= task.planName %></p>
+            </div>
+            <button type="button" class="modal-close-btn" data-close-modal title="Luk">&times;</button>
+        </div>
+
+        <div class="modal-body-scroll drawer-body">
+            <div>
+                <span class="badge <%= statusBadge[task.status] || '' %>"><%= statusLabels[task.status] || task.status %></span>
+            </div>
+
+            <dl class="task-facts">
+                <div class="task-fact">
+                    <dt><%- icon('building-2') %> Bygning</dt>
+                    <dd>
+                        <%= task.locationName || 'Ukendt bygning' %>
+                        <% if (task.address) { %><span class="list-row-sub"><%= task.address %></span><% } %>
+                    </dd>
+                </div>
+                <div class="task-fact">
+                    <dt><%- icon('calendar-days') %> Dato</dt>
+                    <dd><%= dateLabel %></dd>
+                </div>
+                <div class="task-fact">
+                    <dt><%- icon('clock-3') %> Tidspunkt</dt>
+                    <dd>
+                        <% if (task.startTime) { %>
+                            Kl. <%= task.startTime %>
+                        <% } else { %>
+                            <span class="task-fact-empty">Ikke fastlagt endnu</span>
+                        <% } %>
+                    </dd>
+                </div>
+                <div class="task-fact">
+                    <dt><%- icon('timer') %> Forventet varighed</dt>
+                    <dd><%= formatDuration(task.expectedMinutes) %></dd>
+                </div>
+            </dl>
+
+            <section class="task-section">
+                <h3><%- icon('users') %> Medarbejdere</h3>
+                <% if (task.employees.length === 0) { %>
+                    <div class="notice"><%- icon('info') %> Ingen medarbejdere tildelt</div>
+                <% } else { %>
+                    <ul class="task-employees">
+                        <% task.employees.forEach(e => { %>
+                            <li>
+                                <span class="avatar"><%= initials(e.fullName) %></span>
+                                <%= e.fullName %>
+                            </li>
+                        <% }) %>
+                    </ul>
+                <% } %>
+            </section>
+
+            <section class="task-section">
+                <h3>Opgaver ved besøget</h3>
+                <% if (task.tasks.length === 0) { %>
+                    <p class="list-row-sub">Ingen opgavelinjer på besøget.</p>
+                <% } else { %>
+                    <ul class="task-lines">
+                        <% task.tasks.forEach(line => { %>
+                            <li>
+                                <span>
+                                    <%= line.name %>
+                                    <% if (line.roomName) { %><span class="list-row-sub"><%= line.roomName %></span><% } %>
+                                </span>
+                                <span class="task-line-time"><%= formatDuration(line.minutes) %></span>
+                            </li>
+                        <% }) %>
+                    </ul>
+                <% } %>
+            </section>
+        </div>
+    </aside>
+</div>

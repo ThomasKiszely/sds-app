@@ -1,6 +1,7 @@
 const scheduledTaskService = require('../services/scheduledTaskService');
 const { toIsoDate } = require('../utils/scheduleRules');
 const { formatDuration } = require('../utils/durationUtil');
+const { scheduledTaskStatusLabels } = require('../utils/scheduledTaskStatus');
 
 async function renderPage(req, res, result) {
     const { from, to } = req.period;
@@ -34,7 +35,23 @@ async function generate(req, res, next) {
     }
 }
 
+// GET /scheduledTasks/:id (HTMX -> #overlay)
+async function showDetails(req, res, next) {
+    try {
+        const task = await scheduledTaskService.getDetails(req.params.id);
+
+        return res.render('scheduledTasks/_detailsDrawer', {
+            task,
+            statusLabels: scheduledTaskStatusLabels,
+            formatDuration,
+        });
+    } catch (error) {
+        next(error);
+    }
+}
+
 module.exports = {
     showPage,
     generate,
+    showDetails,
 };

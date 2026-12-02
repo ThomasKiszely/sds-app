@@ -100,15 +100,18 @@
                     <% if (day.tasks.length > 0) { %>
                         <ul class="scheduled-list">
                             <% day.tasks.forEach(task => { %>
-                                <li class="scheduled-item">
-                                    <div class="scheduled-item-main">
-                                        <strong><%= task.customerName %></strong>
-                                        <div class="list-row-sub">
-                                            <%= task.locationName %><% if (task.address) { %> · <%= task.address %><% } %>
-                                        </div>
-                                        <div class="list-row-sub"><%= task.planName %></div>
-                                    </div>
-                                    <span class="scheduled-item-time"><%- icon('clock-3') %> <%= formatDuration(task.expectedMinutes) %></span>
+                                <li>
+                                    <button type="button" class="scheduled-item"
+                                            hx-get="/scheduledTasks/<%= task._id %>" hx-target="#overlay">
+                                        <span class="scheduled-item-main">
+                                            <strong><%= task.customerName %></strong>
+                                            <span class="list-row-sub">
+                                                <%= task.locationName %><% if (task.address) { %> · <%= task.address %><% } %>
+                                            </span>
+                                            <span class="list-row-sub"><%= task.planName %></span>
+                                        </span>
+                                        <span class="scheduled-item-time"><%- icon('clock-3') %> <%= formatDuration(task.expectedMinutes) %></span>
+                                    </button>
                                 </li>
                             <% }) %>
                         </ul>
