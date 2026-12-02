@@ -1,0 +1,90 @@
+<%
+    const hours = (minutes) => (minutes / 60).toLocaleString('da-DK', { maximumFractionDigits: 1 });
+    const clock = (minutes) => `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, '0')}`;
+    const shortDate = (iso) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('da-DK', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+    const weekNumber = (iso) => {
+        // ISO-ugenummer: ugen med torsdagen
+        const d = new Date(`${iso}T00:00:00Z`);
+        d.setUTCDate(d.getUTCDate() + 3);
+        const firstThursday = new Date(Date.UTC(d.getUTCFullYear(), 0, 4));
+        return 1 + Math.round(((d - firstThursday) / 86400000 - 3 + ((firstThursday.getUTCDay() + 6) % 7)) / 7);
+    };
+    const lastDay = board.days[board.days.length - 1].date;
+%>
+<article class="standard planning-board-page" data-nav-path="/planningBoard" style="max-width: none">
+    <header class="page-header">
+        <div class="page-title-row" style="align-items: center">
+            <h1>Uge <%= weekNumber(board.weekStart) %></h1>
+            <span class="page-count"><%= shortDate(board.weekStart) %> – <%= shortDate(lastDay) %></span>
+            <button type="button" class="btn-small" aria-label="Forrige uge"
+                    hx-get="/planningBoard?week=<%= prevWeek %>" hx-target="#content"><%- icon('chevron-left') %></button>
+            <button type="button" class="btn-small" aria-label="Næste uge"
+                    hx-get="/planningBoard?week=<%= nextWeek %>" hx-target="#content"><%- icon('chevron-right') %></button>
+        </div>
+    </header>
+
+    <% if (warnings && warnings.length > 0) { %>
+        <div class="notice planning-board-warning" role="alert">
+            <%- icon('circle-alert') %>
+            <span><strong>Advarsel:</strong> <%= warnings.join(' · ') %></span>
+        </div>
+    <% } %>
+
+    <div data-planning-board data-week="<%= board.weekStart %>">
+        <p style="margin-bottom: 8px">
+            <strong>Ikke besat</strong>
+            <span class="muted" style="font-size: 12px"><%= board.unassigned.length %> besøg · træk dem ind på tavlen</span>
+        </p>
+        <div class="unplanned pb-dropzone" data-employee-id="">
+            <% board.unassigned.forEach(card => { %>
+                <div class="job" data-task-id="<%= card.id %>" data-date="<%= card.date %>">
+                    <strong><%= card.customerName %></strong>
+                    <span><%= board.days.find(d => d.date === card.date).label %> · <%= formatDuration(card.minutes) %><% if (card.locationName) { %> · <%= card.locationName %><% } %></span>
+                </div>
+            <% }) %>
+            <% if (board.unassigned.length === 0) { %>
+                <p class="muted pb-empty">Alle besøg i ugen er besat.</p>
+            <% } %>
+        </div>
+
+        <% if (board.rows.length === 0) { %>
+            <div class="empty-state">Der er ingen medarbejdere at planlægge. Opret medarbejdere under <strong>Medarbejdere</strong>.</div>
+        <% } else { %>
+            <div class="plan-board" style="--pb-days: <%= board.days.length %>">
+                <div class="pb-head"></div>
+                <% board.days.forEach(day => { %>
+                    <div class="pb-head"><%= day.label %> <span><%= hours(day.plannedMinutes) %> t</span></div>
+                <% }) %>
+
+                <% board.rows.forEach(row => { %>
+                    <div class="pb-person<%= row.warnings.length ? ' is-warn' : '' %>">
+                        <span class="avatar"><%= initials(row.employee.fullName) %></span>
+                        <div>
+                            <strong><%= row.employee.fullName %></strong>
+                            <span>
+                                <%= hours(row.plannedMinutes) %><% if (row.contractMinutes) { %>/<%= hours(row.contractMinutes) %><% } %> t · kørsel <%= clock(row.travelMinutes) %>
+                            </span>
+                            <% row.warnings.forEach(w => { %><span class="pb-warn-text"><%= w %></span><% }) %>
+                        </div>
+                    </div>
+                    <% row.cells.forEach(cell => { %>
+                        <div class="pb-cell pb-dropzone<%= cell.worksThisDay ? '' : ' is-off' %>"
+                             data-employee-id="<%= row.employee.id %>" data-date="<%= cell.date %>">
+                            <% cell.cards.forEach(card => { %>
+                                <div class="job<%= card.warnings.length ? ' is-warn' : '' %>" data-task-id="<%= card.id %>" data-date="<%= card.date %>"
+                                     <% if (card.warnings.length) { %>title="<%= card.warnings.join(', ') %>"<% } %>>
+                                    <strong><%= card.customerName %></strong>
+                                    <span><%= card.startTime || '--:--' %> · <%= formatDuration(card.minutes) %></span>
+                                    <% card.warnings.forEach(w => { %><span class="pb-warn-text"><%= w %></span><% }) %>
+                                </div>
+                            <% }) %>
+                        </div>
+                    <% }) %>
+                <% }) %>
+            </div>
+            <p class="muted" style="font-size: 12px; margin-top: 8px">
+                Køretid er et estimat: <%= travelEstimateMinutes %> min, hver gang medarbejderen skifter adresse.
+            </p>
+        <% } %>
+    </div>
+</article>
