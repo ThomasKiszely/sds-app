@@ -47,40 +47,6 @@
         list._sortableInit = true;
     }
 
-    /* --------------------------------------------------
-       2. TILFØJ OPGAVE VED AT SKRIVE NAVNET
-       Feltet bruger en <datalist>. Når teksten matcher en opgave,
-       tilføjes den til lokalet.
-    -------------------------------------------------- */
-    function findTemplateId(input) {
-        const list = input.list;
-        if (!list) return null;
-        const wanted = input.value.trim().toLowerCase();
-        const match = [...list.options].find(o => o.value.trim().toLowerCase() === wanted);
-        return match ? match.dataset.id : null;
-    }
-
-    document.addEventListener('change', function (e) {
-        const input = e.target.closest && e.target.closest('input[data-add-task]');
-        if (!input || !input.value.trim()) return;
-
-        const templateId = findTemplateId(input);
-        if (!templateId) {
-            if (typeof window.showCenterToast === 'function') {
-                window.showCenterToast(`Ingen opgave hedder "${input.value.trim()}"`);
-            }
-            return;
-        }
-
-        const roomName = input.dataset.roomName || '';
-        window._expandedRooms.add(roomName || '__general__');
-
-        htmx.ajax('POST', `${getBaseUrl()}/addTask`, {
-            target: '#content',
-            swap: 'innerHTML',
-            values: { roomName, templateId }
-        });
-    });
 
     /* --------------------------------------------------
        3. KUNDE- OG BYGNINGSVÆLGER
