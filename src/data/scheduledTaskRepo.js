@@ -22,7 +22,17 @@ async function findByPeriod(from, to) {
             .lean();
 }
 
+async function findByIdWithDetails(id) {
+    return ScheduledTask.findById(id)
+        .populate('customerId', 'customerName')
+        .populate('locationId', 'name address')
+        .populate('planId', 'name')
+        .populate('employeeIds', 'fullName')
+        .lean();
+}
+
 module.exports = {
     insertMissing,
     findByPeriod,
+    findByIdWithDetails,
 };

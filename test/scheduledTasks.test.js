@@ -131,3 +131,57 @@ describe('scheduledTaskService.generateForPeriod', () => {
         expect(result).toEqual({ created: 0, skipped: 0 });
     });
 });
+
+describe('scheduledTaskService.getDetails', () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    const stored = (over = {}) => ({
+        _id: 's1',
+        customerId: { customerName: 'Hansen ApS' },
+        locationId: { name: 'Hovedkontor', address: 'Vejen 1' },
+        planId: { name: 'Ugentlig rengøring' },
+        date: d('2026-12-07'),
+        startTime: '08:00',
+        status: 'planned',
+        expectedMinutes: 75,
+        employeeIds: [{ _id: 'u1', fullName: 'Anna Holm' }],
+        tasks: [{ name: 'Gulvvask', roomName: 'Kontor', minutes: 60 }],
+        ...over,
+    });
+
+    it('samler kunde, bygning, tid, status, medarbejdere og linjer', async () => {
+        vi.spyOn(scheduledTaskRepo, 'findByIdWithDetails').mockResolvedValue(stored());
+
+        const details = await scheduledTaskService.getDetails('s1');
+
+        expect(details).toMatchObject({
+            customerName: 'Hansen ApS',
+            locationName: 'Hovedkontor',
+            address: 'Vejen 1',
+            planName: 'Ugentlig rengøring',
+            date: '2026-12-07',
+            startTime: '08:00',
+            status: 'planned',
+            expectedMinutes: 75,
+            employees: [{ _id: 'u1', fullName: 'Anna Holm' }],
+            tasks: [{ name: 'Gulvvask', roomName: 'Kontor', minutes: 60 }],
+        });
+    });
+
+    it('giver en tom medarbejderliste og intet tidspunkt, når de ikke er sat', async () => {
+        // En slettet medarbejder populeres som null
+        vi.spyOn(scheduledTaskRepo, 'findByIdWithDetails')
+            .mockResolvedValue(stored({ employeeIds: [null], startTime: null }));
+
+        const details = await scheduledTaskService.getDetails('s1');
+
+        expect(details.employees).toEqual([]);
+        expect(details.startTime).toBeNull();
+    });
+
+    it('giver 404, når opgaven ikke findes', async () => {
+        vi.spyOn(scheduledTaskRepo, 'findByIdWithDetails').mockResolvedValue(null);
+
+        await expect(scheduledTaskService.getDetails('s1')).rejects.toMatchObject({ status: 404 });
+    });
+});
