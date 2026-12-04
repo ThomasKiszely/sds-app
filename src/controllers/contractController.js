@@ -1,5 +1,5 @@
 const contractService = require("../services/contractService");
-const cleaningPlanRepo = require("../data/cleaningPlanRepo");
+const cleaningPlanService = require("../services/cleaningPlanService");
 const customerService = require("../services/customerService");
 const { parseAddress } = require("../utils/addressUtil");
 const { makePdfFilename } = require("../utils/pdfFilenameUtil");
@@ -11,10 +11,7 @@ async function generateContract(req, res, next) {
     try {
         const planId = req.params.planId;
 
-        const plan = await cleaningPlanRepo.findById(planId);
-        if (!plan) {
-            return next({ isUserError: true, message: "Plan findes ikke" });
-        }
+        const plan = await cleaningPlanService.findCleaningPlanById(planId);
 
         const contract = await contractService.generateContract({
             planId,
