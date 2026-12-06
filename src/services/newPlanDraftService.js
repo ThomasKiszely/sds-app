@@ -181,7 +181,7 @@ function updateRoomInDraft(draft, oldRoomName, newRoomName, newSize) {
         if (t.roomName === oldRoomName) {
             t.roomName = trimmedName;
             // Opdater opgavens amount til lokalets nye størrelse hvis det er en arealbaseret/rum-opgave
-            if (t.unit === units.m2 || t.unit === units.ingen || t.category === categoryTypes.daily || t.category === categoryTypes.floor || t.category === categoryTypes.inventory) {
+            if (t.isAddOn ? t.unit === units.m2 : t.unit === units.m2 || t.unit === units.ingen || t.category === categoryTypes.daily || t.category === categoryTypes.floor || t.category === categoryTypes.inventory) {
                 t.amount = sizeNum;
             }
         }
@@ -226,7 +226,6 @@ async function addTaskToRoomInDraft(draft, roomName, templateId, slotName) {
     // "__general__" er kun en UI-markør for "Øvrige opgaver" og er ikke et rigtigt lokale
     const cleanRoomName = (roomName && typeof roomName === "string" && roomName.trim() !== "" && roomName.trim() !== "__general__") ? roomName.trim() : "";
     const room = cleanRoomName ? (draft.rooms || []).find(r => r.name === cleanRoomName) : null;
-    const amount = room ? room.size : (taskTpl.amount || 1);
     const cat = (taskTpl.category || "other");
 
     let autoDays;
@@ -244,13 +243,29 @@ async function addTaskToRoomInDraft(draft, roomName, templateId, slotName) {
         autoDays = [days.monday];
     }
 
-    // Hvis der er angivet et specifikt rum og en SDS-kategori / slot, erstat evt. eksisterende
-    if (cleanRoomName) {
-        if (slotName) {
-            draft.tasks = draft.tasks.filter(t => !(t.roomName === cleanRoomName && t.category === slotName));
-        } else if (cat === categoryTypes.daily || cat === categoryTypes.floor || cat === categoryTypes.inventory) {
-            draft.tasks = draft.tasks.filter(t => !(t.roomName === cleanRoomName && t.category === cat));
-        }
+    const bundleCategories = [categoryTypes.daily, categoryTypes.floor, categoryTypes.inventory];
+
+    // Et udtrykkeligt valgt slot erstatter bundle-opgaven, men ikke de små
+    if (cleanRoomName && slotName) {
+        draft.tasks = draft.tasks.filter(t =>
+            !(t.roomName === cleanRoomName && t.category === slotName && !t.isAddOn)
+        );
+    }
+
+    // Er pladsen i bundlen allerede optaget?
+    const slotTaken = draft.tasks.some(t =>
+        t.roomName === cleanRoomName && t.category === cat && !t.isAddOn
+    );
+
+    // Lille opgave: i et lokale, og enten uden for bundlen eller pladsen er optaget
+    const isAddOn = Boolean(cleanRoomName)
+        && cat !== categoryTypes.consumables
+        && (!bundleCategories.includes(cat) || slotTaken);
+
+    // Bundlen følger lokalets størrelse. Små opgaver gør kun, hvis de måles i m²
+    let amount = taskTpl.amount || 1;
+    if (room && (!isAddOn || taskTpl.unit === units.m2)) {
+        amount = room.size;
     }
 
     draft.tasks.push({
@@ -264,6 +279,7 @@ async function addTaskToRoomInDraft(draft, roomName, templateId, slotName) {
         days: autoDays,
         amount: amount,
         roomName: cleanRoomName,
+        isAddOn,
         customPrice: taskTpl.customPrice ?? null
     });
 
@@ -351,7 +367,7 @@ function addDayToDraft(draft, roomName, templateId, day, taskIndex) {
             if (!room.days.includes(day)) room.days.push(day);
         }
         draft.tasks.forEach(t => {
-            if (t.roomName === roomName) {
+            if (t.roomName === roomName && !t.isAddOn) {
                 if (!Array.isArray(t.days)) t.days = [];
                 if (!t.days.includes(day)) t.days.push(day);
             }
@@ -394,7 +410,7 @@ function removeDayFromDraft(draft, roomName, templateId, day, taskIndex) {
             room.days = room.days.filter(d => d !== day);
         }
         draft.tasks.forEach(t => {
-            if (t.roomName === roomName && Array.isArray(t.days)) {
+            if (t.roomName === roomName && !t.isAddOn && Array.isArray(t.days)) {
                 t.days = t.days.filter(d => d !== day);
             }
         });
@@ -416,7 +432,7 @@ function setDaysForRoomInDraft(draft, roomName, daysArray) {
     }
 
     draft.tasks.forEach(t => {
-        if (t.roomName === roomName) {
+        if (t.roomName === roomName && !t.isAddOn) {
             t.days = [...daysArray];
         }
     });
@@ -471,7 +487,9 @@ async function buildEditorViewModel(draft, systemSettings, customer, location) {
             const rm = roomsMap[t.roomName];
             rm.tasks.push(t);
 
-            if (t.category === categoryTypes.daily) {
+            if (t.isAddOn) {
+                rm.otherTasks.push(t);
+            } else if (t.category === categoryTypes.daily) {
                 rm.daily = t;
                 rm.sds.push(t);
             } else if (t.category === categoryTypes.floor) {
@@ -487,7 +505,7 @@ async function buildEditorViewModel(draft, systemSettings, customer, location) {
             const itemPrice = t.monthlyPrice > 0 ? t.monthlyPrice : (t.pricePerOccurrence || t.pricePerTime || t.totalPrice || 0);
             rm.totalPrice += itemPrice;
 
-            if (Array.isArray(t.days)) {
+            if (!t.isAddOn && Array.isArray(t.days)) {
                 t.days.forEach(d => {
                     if (!rm.days.includes(d)) rm.days.push(d);
                 });

@@ -136,6 +136,8 @@ async function createOffer(
             unitLabel: unitsLabels[t.unit],
             amount: t.amount,
             roomName: t.roomName,
+            isAddOn: t.isAddOn,
+            customPrice: t.customPrice,
             durationPerUnit: t.durationPerUnit,
             durationPerTask: t.durationPerTask,
             frequency: t.frequency,

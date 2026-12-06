@@ -88,6 +88,7 @@ async function createCleaningTask(planId, data) {
         days,
         customPrice,
         roomName,
+        isAddOn: data.isAddOn ?? false,
         isActive: true
     });
 

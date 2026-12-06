@@ -25,7 +25,7 @@
     "express-session": "^1.19.0",
     "helmet": "^8.3.0",
     "htmx.org": "^2.0.10",
-    "mongoose": "^9.7.4",
+    "mongoose": "^9.12.3",
     "node-cron": "^4.6.0",
     "puppeteer": "^25.8.0"
   },

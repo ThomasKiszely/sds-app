@@ -12,8 +12,8 @@ const { userRoles } = require('./userRoles');
  */
 
 // --- Fælles menupunkter ---
-const planning = { label: 'Planlægning', icon: 'calendar-days', href: '/preview/planning', match: ['/preview/planning'], preview: true, tab: true };
-const quickCalc = { label: 'Hurtig beregning', tabLabel: 'Tilbud', icon: 'calculator', href: '/newPlanDraft/summary', match: ['/newPlanDraft', '/newPlan/'], tab: true };
+const planning = { label: 'Planlægning', icon: 'calendar-days', href: '/planningBoard', match: ['/planningBoard', '/preview/planning'], tab: true };
+const quickCalc ={ label: 'Hurtig beregning', tabLabel: 'Tilbud', icon: 'calculator', href: '/newPlanDraft/summary', match: ['/newPlanDraft', '/newPlan/'], tab: true };
 const customers = { label: 'Kunder', icon: 'building-2', href: '/customers', match: ['/customers', '/locations', '/cleaningPlans', '/offers', '/contracts', '/preview/customer-group'], tab: true };
 const employees = { label: 'Medarbejdere', icon: 'users', href: '/employees', match: ['/employees'], tab: true };
 const invoices = { label: 'Fakturaer', icon: 'file-text', href: '/preview/invoices', match: ['/preview/invoices'], preview: true };

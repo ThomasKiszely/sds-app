@@ -1,4 +1,5 @@
 const User = require('../models/User');
+const { userRoles } = require('../utils/userRoles');
 
 async function findByName(userName) {
     return User.findOne({ userName });
@@ -57,6 +58,15 @@ async function updateEmployment(id, update) {
     );
 }
 
+// Medarbejdere på planlægningstavlen: aktive rengøringsfolk og alle andre
+// aktive brugere med registrerede arbejdstider
+async function findPlannableEmployees() {
+    return User.find(
+        { active: true, $or: [{ role: userRoles.cleaner }, { 'employment.workHours.0': { $exists: true } }] },
+        { fullName: 1, employment: 1 }
+    ).sort({ fullName: 1 }).lean();
+}
+
 async function deleteUser(id) {
     return User.findByIdAndDelete(id);
 }
@@ -72,5 +82,6 @@ module.exports = {
     updatePassword,
     updateUser,
     updateEmployment,
-    deleteUser
+    deleteUser,
+    findPlannableEmployees,
 };

@@ -25,6 +25,11 @@ async function findAllActive() {
     return CleaningPlan.find({ isActive: true }).sort({ createdAt: -1 });
 }
 
+// Planer kunden har accepteret (via tilbud) og som stadig er aktive
+async function findAllAccepted() {
+    return CleaningPlan.find({ isActive: true, acceptedAt: { $ne: null } });
+}
+
 async function findAllDeleted() {
     return CleaningPlan.find({ isActive: false }).sort({ createdAt: -1 });
 }
@@ -42,6 +47,7 @@ module.exports = {
     create,
     findById,
     findAllActive,
+    findAllAccepted,
     findAllDeleted,
     updateById,
     findByCustomerId,
