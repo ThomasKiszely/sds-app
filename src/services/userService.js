@@ -1,4 +1,5 @@
 const userRepo = require('../data/userRepo');
+const skillRepo = require('../data/skillRepo');
 const bcrypt = require('bcrypt');
 const crypto = require('crypto');
 const { userRoles } = require('../utils/userRoles');
@@ -267,6 +268,27 @@ async function updateEmployment(id, { hoursPerWeek, workHours}, actorRole) {
     return userRepo.updateEmployment(id, update);
 }
 
+// Medarbejderen og alle kompetencer til Kompetencer-panelet
+async function getSkillsForm(id, actorRole) {
+    const employee = await getEmployeeForEdit(id, actorRole);
+    const skills = await skillRepo.findAll();
+    return { employee, skills };
+}
+
+
+// Gem medarbejderens kompetencer. Alle skal findes, ellers gemmes intet
+async function setSkills(id, skillIds, actorRole) {
+    await getEmployeeForEdit(id, actorRole);
+
+    const unique = [...new Set(skillIds.map(String))];
+    const found = await skillRepo.countByIds(unique);
+    if (found !== unique.length) {
+        throw userError('En eller flere kompetencer findes ikke længere. Luk panelet og prøv igen.');
+    }
+
+    return userRepo.setSkills(id, unique);
+}
+
 async function login(userName, password) {
     // 1. Find bruger
     const user = await userRepo.findByName(userName);
@@ -325,5 +347,7 @@ module.exports = {
     login,
     getEmployeeForEdit,
     updateEmployment,
+    setSkills,
+    getSkillsForm,
     deleteUser
 };

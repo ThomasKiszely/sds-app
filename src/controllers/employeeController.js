@@ -95,10 +95,38 @@ async function updateEmployment(req, res, next) {
     }
 }
 
+// -----------------------------------------------------
+// Kompetencer-panel (HTMX → #overlay)
+async function showSkillsForm(req, res, next) {
+    try {
+        const { employee, skills } = await userService.getSkillsForm(req.params.id, req.session.user.role);
+
+        return res.render('employees/_skillsDrawer', { employee, skills });
+    } catch (error) {
+        next(error);
+    }
+}
+
+// -----------------------------------------------------
+// Gem kompetencer (HTMX → #content)
+async function updateSkills(req, res, next) {
+    try {
+        await userService.setSkills(req.params.id, req.body.skills, req.session.user.role);
+
+        res.set('HX-Trigger', JSON.stringify({ toast: 'Kompetencer gemt.' }));
+        return listEmployees(req, res, next);
+    } catch (error) {
+        next(error);
+    }
+}
+
+
 module.exports = {
     listEmployees,
     showCreateForm,
     createEmployee,
     showEditForm,
     updateEmployment,
+    showSkillsForm,
+    updateSkills
 };

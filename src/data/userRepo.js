@@ -31,7 +31,9 @@ async function reactivateUser(id) {
 }
 
 async function getAllUsers() {
-    return User.find({}, { password: 0, mustChangePassword: 0}).sort({ createdAt: -1 });
+    return User.find({}, { password: 0, mustChangePassword: 0})
+        .populate({ path: 'skills', select: 'number name', options: { sort: { number: 1 } } })
+        .sort({ createdAt: -1 });
 }
 
 async function updatePassword(id, hashedPassword, mustChange = false) {
@@ -67,6 +69,24 @@ async function findPlannableEmployees() {
     ).sort({ fullName: 1 }).lean();
 }
 
+async function setSkills(id, skillIds) {
+    return User.findByIdAndUpdate(
+        id,
+        { skills: skillIds },
+        { returnDocument: 'after', runValidators: true }
+    );
+}
+
+// Hvor mange medarbejdere har kompetencen (vises, før den slettes)
+async function countWithSkill(skillId) {
+    return User.countDocuments({ skills: skillId });
+}
+
+// Når en kompetence slettes, fjernes den fra alle medarbejdere
+async function removeSkillFromAll(skillId) {
+    return User.updateMany({ skills: skillId }, { $pull: { skills: skillId } });
+}
+
 async function deleteUser(id) {
     return User.findByIdAndDelete(id);
 }
@@ -84,4 +104,7 @@ module.exports = {
     updateEmployment,
     deleteUser,
     findPlannableEmployees,
+    setSkills,
+    countWithSkill,
+    removeSkillFromAll
 };
