@@ -17,6 +17,9 @@ const locationSchema = new mongoose.Schema({
         required: true
     },
 
+    // Udledes af adressen og afgør bygningens område på planlægningstavlen
+    postalCode: { type: String, trim: true },
+
     contactPerson: {
         name: String,
         phone: String,

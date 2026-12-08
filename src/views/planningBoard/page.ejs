@@ -23,14 +23,20 @@
     const dayLetters = ['M', 'T', 'O', 'T', 'F', 'L', 'S'];
     const openId = panel ? panel.id : null;
 
+    // Det åbne besøg viser panelets forslag, så kortet følger med, når et forslag afvises
+    const suggestedNameOf = (v) => (v.id === openId ? panel.proposal?.fullName : v.suggestedName);
     const metaLine = (v) => {
-        if (v.status === 'unstaffed') return `${v.startTime || 'Uden tidspunkt'} · mangler medarbejder`;
+        if (v.status === 'unstaffed') {
+            const suggested = suggestedNameOf(v);
+            return `${v.startTime || 'Uden tidspunkt'} · ${suggested ? `Forslag: ${suggested}` : 'Intet forslag'}`;
+        }
         const time = v.startTime ? `${v.startTime}–${v.endTime}` : 'Uden tidspunkt';
         return v.locationName ? `${time} · ${v.locationName}` : time;
     };
     const cardTitle = (v) => [
         v.customerName,
         metaLine(v),
+        ...v.warnings,
         ...v.employees.map(e => [e.fullName, ...e.warnings].join(': ')),
     ].join('\n');
     const durationOf = (v) => (v.startTime ? toMin(v.endTime) - toMin(v.startTime) : Math.max(v.expectedMinutes, 30));

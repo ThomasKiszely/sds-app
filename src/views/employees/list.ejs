@@ -67,7 +67,7 @@
                     <td data-label="Rolle"><span class="tag"><%= roleLabel(e.role) %></span></td>
                     <td data-label="Område">
                         <% if (job.areas && job.areas.length > 0) { %>
-                            <%= job.areas.map(a => areaLabels[a]).join(', ') %>
+                            <%= [...new Set(job.areas.map(normalizeArea))].map(a => areaLabels[a]).join(', ') %>
                         <% } else { %>
                             <span class="muted">–</span>
                         <% } %>
@@ -115,10 +115,7 @@
                         <% } %>
                     </td>
                     <td data-label="" class="row-actions">
-                        <button type="button" class="btn-small button-secondary" hx-get="/employees/<%= e._id %>/edit" hx-target="#overlay"><%- icon('clock-3') %> Arbejdstid</button>
-                        <% if (e.role === userRoles.cleaner) { %>
-                            <button type="button" class="btn-small button-secondary" hx-get="/employees/<%= e._id %>/skills" hx-target="#overlay"><%- icon('list-checks') %> Kompetencer</button>
-                        <% } %>
+                        <button type="button" class="btn-small button-secondary" hx-get="/employees/<%= e._id %>/edit" hx-target="#overlay"><%- icon('settings') %> Rediger</button>
                     </td>
                 </tr>
             <% }) %>

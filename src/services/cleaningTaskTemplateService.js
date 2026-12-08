@@ -1,9 +1,22 @@
 const cleaningTaskTemplateRepo = require('../data/cleaningTaskTemplateRepo');
+const skillRepo = require('../data/skillRepo');
+const { userError } = require('../utils/userError');
 const { ensureTemplateExists } = require('../utils/templateValidationUtil');
 const { categoryTypes } = require('../utils/categoryEnum');
 const { units } = require('../utils/unitEnum');
 
+// Alle valgte kompetencer skal findes, ellers gemmes intet
+async function ensureSkillsExist(skillIds) {
+    const unique = [...new Set(skillIds.map(String))];
+    if (unique.length === 0) return unique;
+    if (await skillRepo.countByIds(unique) !== unique.length) {
+        throw userError('En eller flere kompetencer findes ikke længere. Genindlæs siden og prøv igen.');
+    }
+    return unique;
+}
+
 async function createTemplate(data) {
+    const skills = await ensureSkillsExist(data.skills ?? []);
     const isConsumable = data.category === categoryTypes.consumables;
 
     return cleaningTaskTemplateRepo.createTemplate({
@@ -11,6 +24,7 @@ async function createTemplate(data) {
         description: data.description?.trim() ?? "",
         category: data.category,
         roomTypes: data.roomTypes ?? [],
+        skills,
         // Kun almindelige opgaver
         durationPerUnit: isConsumable ? 0 : Number(data.durationPerUnit ?? 0),
         frequency: isConsumable ? null : data.frequency,
@@ -40,6 +54,7 @@ async function findTemplateById(id) {
 async function updateTemplate(id, data) {
     const template = await cleaningTaskTemplateRepo.findTemplateById(id);
     ensureTemplateExists(template);
+    const skills = data.skills ? await ensureSkillsExist(data.skills) : template.skills;
 
     const isConsumable = data.category === categoryTypes.consumables;
 
@@ -48,6 +63,7 @@ async function updateTemplate(id, data) {
         description: data.description?.trim() ?? template.description,
         category: data.category ?? template.category,
         roomTypes: data.roomTypes ?? template.roomTypes,
+        skills,
         // Kun almindelige opgaver
         durationPerUnit: isConsumable
             ? 0
