@@ -1,7 +1,4 @@
 <article class="standard skills-page">
-    <% let removeNote = '';
-    if (s.userCount === 1) removeNote = ' Den bliver fjernet fra 1 medarbejder.';
-    if (s.userCount > 1) removeNote = ' Den bliver fjernet fra ' + s.userCount + ' medarbejdere.'; %>
     <button type="button" class="back-link" hx-get="/admin" hx-target="#content"><%- icon('arrow-left') %> Admin</button>
 
     <header class="page-header">
@@ -59,6 +56,9 @@
                                required>
                         <button type="submit" class="btn-small">Gem</button>
                     </form>
+                    <% let removeNote = '';
+                       if (s.userCount === 1) removeNote = ' Den bliver fjernet fra 1 medarbejder.';
+                       if (s.userCount > 1) removeNote = ' Den bliver fjernet fra ' + s.userCount + ' medarbejdere.'; %>
                     <button type="button"
                             class="btn-small btn-ghost"
                             hx-delete="/admin/skills/<%= s._id %>"
