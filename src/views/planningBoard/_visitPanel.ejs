@@ -95,34 +95,72 @@
                 </ul>
             <% } %>
 
+            <% if (v.areaLabel || v.requiredSkills.length) { %>
+                <div class="pboard-needs">
+                    <% if (v.areaLabel) { %>
+                        <span class="pboard-panel-note"><%- icon('map-pin') %> Område: <%= v.areaLabel %></span>
+                    <% } %>
+                    <% if (v.requiredSkills.length) { %>
+                        <span class="pboard-panel-note">Kræver:
+                            <% v.requiredSkills.forEach(skill => {
+                                const missing = v.missingSkills.some(m => m.id === skill.id); %>
+                                <span class="pboard-tag<%= missing ? ' is-warn' : '' %>" title="<%= missing ? 'Ingen tildelt har kompetencen' : 'Dækket af en tildelt medarbejder' %>"><%= skill.name %><%= missing ? ' · mangler' : ' · dækket' %></span>
+                            <% }) %>
+                        </span>
+                    <% } %>
+                </div>
+            <% } %>
+            <% v.warnings.forEach(w => { %>
+                <p class="pboard-panel-warn"><%- icon('circle-alert') %> <%= w %></p>
+            <% }) %>
+
             <div class="pboard-panel-drop" data-drop-task="<%= v.id %>" data-conflicts="<%= JSON.stringify(v.conflicts) %>" data-available="<%= v.availableEmployeeIds.join(' ') %>">
-                <%- icon('users') %> <span class="pboard-card-drop-text">Træk en medarbejder hertil, eller vælg et forslag</span>
+                <%- icon('users') %> <span class="pboard-card-drop-text">Træk en medarbejder hertil, eller vælg en nedenfor</span>
                 <span class="pboard-card-drop" aria-hidden="true"></span>
             </div>
 
-            <% if (v.suggestions.length) { %>
+            <%# Forslaget gemmes først, når planlæggeren godkender. Afvis viser det næstbedste. %>
+            <% if (v.proposal) { %>
                 <p class="pboard-panel-label">Forslag til <%= v.weekDayLong %> <%= timeRange %></p>
+                <div class="pboard-proposal">
+                    <span class="avatar"><%= initials(v.proposal.fullName) %></span>
+                    <span class="pboard-person-text">
+                        <strong><%= v.proposal.fullName %></strong>
+                        <span><%= v.proposal.reason %></span>
+                        <% if (v.proposal.workWindow || v.proposal.freeMinutes !== null) { %>
+                            <span class="pboard-proposal-facts"><% if (v.proposal.workWindow) { %>Vagt <%= v.proposal.workWindow %><% } %><% if (v.proposal.workWindow && v.proposal.freeMinutes !== null) { %> · <% } %><% if (v.proposal.freeMinutes !== null) { %><%= hoursText(v.proposal.freeMinutes) %> t ledig i ugen<% } %></span>
+                        <% } %>
+                        <% if (v.otherCount > 0) { %><span><%= v.otherCount %> <%= v.otherCount === 1 ? 'andet forslag' : 'andre forslag' %></span><% } %>
+                    </span>
+                    <button type="button" class="pboard-person-btn btn-primary"
+                            hx-post="/planningBoard/assign" hx-target="#content"
+                            hx-vals='<%- vals({ employeeId: v.proposal.id }) %>'><%- icon('check') %> Godkend</button>
+                    <button type="button" class="pboard-person-btn"
+                            hx-get="/planningBoard?week=<%= board.weekStart %>&panel=<%= v.id %>&rejected=<%= [...v.rejectedIds, v.proposal.id].join(',') %>"
+                            hx-target="#content">Afvis</button>
+                </div>
+            <% } else if (v.noProposalText) { %>
+                <p class="pboard-panel-warn"><%- icon('circle-alert') %> Intet forslag. <%= v.noProposalText %></p>
+            <% } %>
+            <% if (v.rejectedIds.length) { %>
+                <button type="button" class="pboard-show-rejected"
+                        hx-get="/planningBoard?week=<%= board.weekStart %>&panel=<%= v.id %>" hx-target="#content">Vis afviste igen</button>
+            <% } %>
+
+            <% if (v.choices.length) { %>
+                <p class="pboard-panel-label">Vælg selv</p>
                 <ul class="pboard-people">
-                    <% v.suggestions.forEach(s => { %>
-                        <li class="pboard-person<%= s.bestMatch ? ' is-best' : '' %>">
-                            <span class="avatar"><%= initials(s.fullName) %></span>
+                    <% v.choices.forEach(c => { %>
+                        <li class="pboard-person">
+                            <span class="avatar"><%= initials(c.fullName) %></span>
                             <span class="pboard-person-text">
-                                <span class="pboard-person-line">
-                                    <strong><%= s.fullName %></strong>
-                                    <% if (s.bestMatch) { %><span class="pboard-tag">Bedste match</span><% } %>
-                                </span>
-                                <% if (s.conflict) { %>
-                                    <span class="is-warn"><%= s.conflict %></span>
-                                <% } else if (!s.available) { %>
-                                    <span class="is-warn">Flere timer end kontrakten</span>
-                                <% } else { %>
-                                    <span>Ledig<% if (s.freeMinutes !== null) { %> · <%= hoursText(s.freeMinutes) %> t ledig i ugen<% } %></span>
-                                <% } %>
+                                <strong><%= c.fullName %></strong>
+                                <span class="<%= c.eligible ? '' : 'is-warn' %>"><%= c.reason %><% if (c.eligible && c.freeMinutes !== null) { %> · <%= hoursText(c.freeMinutes) %> t ledig i ugen<% } %></span>
                             </span>
-                            <% if (!s.conflict) { %>
+                            <% if (!c.conflict) { %>
                                 <button type="button" class="pboard-person-btn"
                                         hx-post="/planningBoard/assign" hx-target="#content"
-                                        hx-vals='<%- vals({ employeeId: s.id }) %>'><%- icon('plus') %> Tilføj</button>
+                                        hx-vals='<%- vals({ employeeId: c.id }) %>'><%- icon('plus') %> Tilføj</button>
                             <% } %>
                         </li>
                     <% }) %>

@@ -1,8 +1,9 @@
+<% const selectedSkillIds = (employee.skills || []).map(String); %>
 <div class="overlay overlay-drawer">
-    <aside class="overlay-content modal-card drawer-panel" role="dialog" aria-modal="true" aria-labelledby="editEmploymentTitle">
+    <aside class="overlay-content modal-card drawer-panel" role="dialog" aria-modal="true" aria-labelledby="editEmployeeTitle">
         <div class="modal-header">
             <div>
-                <h2 id="editEmploymentTitle">Arbejdstid</h2>
+                <h2 id="editEmployeeTitle">Rediger medarbejder</h2>
                 <p class="page-sub"><%= employee.fullName %> · <%= roleLabel(employee.role) %></p>
             </div>
             <button type="button" class="modal-close-btn" data-close-modal title="Luk">&times;</button>
@@ -11,6 +12,28 @@
         <form hx-patch="/employees/<%= employee._id %>/employment" hx-target="#content" class="drawer-form" data-employment-form>
             <div class="modal-body-scroll drawer-body">
                 <%- include('_workFields', { employment: employee.employment }) %>
+
+                <%- include('_areaFields', { selected: selectedAreas }) %>
+
+                <% if (employee.role === userRoles.cleaner) { %>
+                    <fieldset class="choice-fieldset">
+                        <legend>Kompetencer</legend>
+                        <% if (skills.length === 0) { %>
+                            <p class="muted choice-hint">Der er ingen kompetencer endnu. Admin opretter dem under Admin → Kompetencer.</p>
+                        <% } else { %>
+                            <%# Sendes altid med, så det at fjerne alle flueben også bliver gemt %>
+                            <input type="hidden" name="skills" value="">
+                            <div class="chip-row">
+                                <% skills.forEach(s => { %>
+                                    <label class="choice-chip">
+                                        <input type="checkbox" name="skills" value="<%= s._id %>" <%= selectedSkillIds.includes(String(s._id)) ? 'checked' : '' %>>
+                                        <span class="skill-chip-num"><%= s.number %></span><span><%= s.name %></span>
+                                    </label>
+                                <% }) %>
+                            </div>
+                        <% } %>
+                    </fieldset>
+                <% } %>
             </div>
 
             <div class="modal-footer">

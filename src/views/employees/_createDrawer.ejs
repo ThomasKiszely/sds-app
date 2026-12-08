@@ -54,17 +54,7 @@
 
                 <%- include('_workFields', { employment: undefined }) %>
 
-                <fieldset class="choice-fieldset">
-                    <legend>Område</legend>
-                    <div class="chip-row">
-                        <% areas.forEach(a => { %>
-                            <label class="choice-chip">
-                                <input type="checkbox" name="areas" value="<%= a %>">
-                                <%= areaLabels[a] %>
-                            </label>
-                        <% }) %>
-                    </div>
-                </fieldset>
+                <%- include('_areaFields', { selected: [] }) %>
             </div>
 
             <div class="modal-footer">

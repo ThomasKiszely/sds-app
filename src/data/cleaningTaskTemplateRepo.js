@@ -98,6 +98,14 @@ async function removeRoomTypeFromAll(roomTypeId) {
     );
 }
 
+// Når en kompetence slettes, kræver ingen opgave den længere
+async function removeSkillFromAll(skillId) {
+    return CleaningTaskTemplate.updateMany(
+        { skills: skillId },
+        { $pull: { skills: skillId } }
+    );
+}
+
 module.exports = {
     createTemplate,
     listTemplates,
@@ -108,5 +116,6 @@ module.exports = {
     softDeleteTemplate,
     reactivateTemplate,
     findByCategory,
-    removeRoomTypeFromAll
+    removeRoomTypeFromAll,
+    removeSkillFromAll
 };

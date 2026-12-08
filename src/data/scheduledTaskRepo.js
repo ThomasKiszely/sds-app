@@ -1,6 +1,9 @@
+const mongoose = require('mongoose');
 const ScheduledTask = require('../models/ScheduledTask');
 const { DAY_KEYS } = require('../utils/fixedVisits');
 const { scheduledTaskStatuses } = require('../utils/scheduledTaskStatus');
+const { todayUtc } = require('../utils/scheduleRules');
+const { isObjectId } = require('../utils/isObjectId');
 
 async function insertMissing(visits) {
     const ops = visits.map(({ planId, date, ...rest}) => ({
@@ -61,8 +64,20 @@ async function findByIdWithDetails(id) {
 async function findForBoard(from, to) {
     return ScheduledTask.find({ date: { $gte: from, $lte: to } })
         .populate('customerId', 'customerName')
-        .populate('locationId', 'name')
+        .populate('locationId', 'name address postalCode')
         .lean();
+}
+
+// Hvilke medarbejdere har været på et besøg hos hver kunde før beforeDate: [{ customerId, employeeIds }]
+async function findKnownEmployeesByCustomer(customerIds, beforeDate = todayUtc()) {
+    const ids = customerIds.map(String).filter(isObjectId);
+    if (ids.length === 0) return [];
+    return ScheduledTask.aggregate([
+        { $match: { customerId: { $in: ids.map(id => new mongoose.Types.ObjectId(id)) }, date: { $lt: beforeDate } } },
+        { $unwind: '$employeeIds' },
+        { $group: { _id: '$customerId', employeeIds: { $addToSet: '$employeeIds' } } },
+        { $project: { _id: 0, customerId: '$_id', employeeIds: 1 } },
+    ]);
 }
 
 // Medarbejdere tilføjes og fjernes enkeltvis, så to planlæggere ikke overskriver hinanden
@@ -112,6 +127,7 @@ module.exports = {
     applyChanges,
     findByIdWithDetails,
     findForBoard,
+    findKnownEmployeesByCustomer,
     addEmployee,
     removeEmployee,
     reschedule,

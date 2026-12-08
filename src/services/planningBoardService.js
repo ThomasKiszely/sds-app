@@ -12,16 +12,37 @@ const {
 } = require('../utils/planningBoard');
 const { addDays, toIsoDate, planDays } = require('../utils/scheduleRules');
 const { userError, ensureExists } = require('../utils/userError');
+const { areaOfLocation } = require('../utils/areas');
 
 const DUPLICATE_KEY = 11000;
 
 const longDate = (date) => date.toLocaleDateString('da-DK', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
 
-function toEmployee(user) {
-    return { id: String(user._id), fullName: user.fullName, employment: user.employment };
+function toEmployee(user, knownEmployees) {
+    const id = String(user._id);
+    return {
+        id,
+        fullName: user.fullName,
+        employment: user.employment,
+        skillIds: (user.skills ?? []).map(String),
+        knownCustomerIds: knownEmployees
+            .filter(known => known.employeeIds.map(String).includes(id))
+            .map(known => String(known.customerId)),
+    };
 }
 
-function toBoardTask(s) {
+// Kompetencerne fra skabelonerne bag besøgets opgavelinjer, hver kun én gang
+function requiredSkillsOf(s, skillsByCleaningTask) {
+    const skills = new Map();
+    for (const line of s.tasks ?? []) {
+        for (const skill of skillsByCleaningTask.get(String(line.cleaningTaskId)) ?? []) {
+            skills.set(String(skill._id), { id: String(skill._id), name: skill.name });
+        }
+    }
+    return [...skills.values()];
+}
+
+function toBoardTask(s, skillsByCleaningTask) {
     return {
         id: String(s._id),
         planId: String(s.planId),
@@ -31,9 +52,21 @@ function toBoardTask(s) {
         expectedMinutes: s.expectedMinutes || 0,
         employeeIds: (s.employeeIds || []).map(String),
         locationId: String(s.locationId?._id ?? s.locationId),
+        customerId: String(s.customerId?._id ?? s.customerId),
         customerName: s.customerId?.customerName ?? 'Ukendt kunde',
         locationName: s.locationId?.name ?? '',
+        area: areaOfLocation(s.locationId),
+        requiredSkills: requiredSkillsOf(s, skillsByCleaningTask),
     };
+}
+
+// Kompetencer pr. opgavelinje (CleaningTask-id). Slås op hver gang, så ændringer
+// på en opgaveskabelon gælder både nye og eksisterende besøg.
+async function loadSkillsByCleaningTask(scheduled) {
+    const ids = scheduled.flatMap(s => (s.tasks ?? []).map(t => t.cleaningTaskId)).filter(Boolean);
+    if (ids.length === 0) return new Map();
+    const lines = await cleaningTaskRepo.findWithTemplateSkills(ids);
+    return new Map(lines.map(line => [String(line._id), line.templateId?.skills ?? []]));
 }
 
 async function loadWeek(weekStart) {
@@ -41,7 +74,15 @@ async function loadWeek(weekStart) {
         userRepo.findPlannableEmployees(),
         scheduledTaskRepo.findForBoard(weekStart, addDays(weekStart, 6)),
     ]);
-    return { employees: users.map(toEmployee), tasks: scheduled.map(toBoardTask) };
+    const customerIds = [...new Set(scheduled.map(s => String(s.customerId?._id ?? s.customerId)))];
+    const [skillsByCleaningTask, knownEmployees] = await Promise.all([
+        loadSkillsByCleaningTask(scheduled),
+        scheduledTaskRepo.findKnownEmployeesByCustomer(customerIds),
+    ]);
+    return {
+        employees: users.map(user => toEmployee(user, knownEmployees)),
+        tasks: scheduled.map(s => toBoardTask(s, skillsByCleaningTask)),
+    };
 }
 
 async function getBoard(weekStart) {
@@ -94,6 +135,11 @@ async function removeEmployee({ weekStart, taskId, employeeId }) {
     findTask(tasks, taskId);
     await scheduledTaskRepo.removeEmployee(taskId, employeeId);
     return { board: await getBoard(weekStart), warnings: [] };
+}
+
+// Hver advarsel én gang, også når den gælder hele besøget
+function warningsForAll(board, taskId, employeeIds) {
+    return [...new Set(employeeIds.flatMap(id => warningsFor(board, taskId, id)))];
 }
 
 // "Anna Holm og Bo Berg" ud fra id'er på tavlen
@@ -183,7 +229,7 @@ async function reschedule({ weekStart, taskId, date, startTime, fixedDays = [] }
         const board = await getBoard(weekStart);
         return {
             board,
-            warnings: task.employeeIds.flatMap(id => warningsFor(board, taskId, id)),
+            warnings: warningsForAll(board, taskId, task.employeeIds),
             notice: notices.join(' ') || null,
         };
     }
@@ -207,7 +253,7 @@ async function reschedule({ weekStart, taskId, date, startTime, fixedDays = [] }
     notices.push(`Fast ${daysText(fixedDays)} kl. ${startTime}${who ? ` med ${who}` : ''}.`
         + (updated > 0 ? ` ${updated} senere besøg følger nu aftalen.` : '')
         + (dropped.length > 0 ? ` Aftalen gælder ikke længere ${daysText(dropped)}.` : ''));
-    return { board, warnings: task.employeeIds.flatMap(id => warningsFor(board, taskId, id)), notice: notices.join(' ') };
+    return { board, warnings: warningsForAll(board, taskId, task.employeeIds), notice: notices.join(' ') };
 }
 
 /**
@@ -239,9 +285,10 @@ async function stopFixed({ weekStart, taskId }) {
 
 /**
  * Det åbne besøg i panelet: kortet fra tavlen, adresse og opgavelinjer, og forslag til medarbejdere.
+ * rejectedIds: forslag, planlæggeren har afvist, så det næstbedste vises.
  * null, hvis besøget ikke (længere) er i den viste uge.
  */
-async function getVisitPanel(board, taskId) {
+async function getVisitPanel(board, taskId, rejectedIds = []) {
     const card = board.days.flatMap(d => d.visits).find(v => v.id === taskId);
     if (!card) return null;
     const details = await scheduledTaskRepo.findByIdWithDetails(taskId);
@@ -282,7 +329,7 @@ async function getVisitPanel(board, taskId) {
         })),
         dateLong: longDate(details.date),
         isoDate: toIsoDate(details.date),
-        suggestions: suggestionsFor(board, taskId),
+        ...suggestionsFor(board, taskId, rejectedIds),
     };
 }
 

@@ -30,14 +30,8 @@ router.get('/:id/edit', validateUserId, employeeController.showEditForm);
 router.patch('/:id/employment',
     validateUserId,
     validateEmployment,
-    employeeController.updateEmployment
-);
-
-router.get('/:id/skills', validateUserId, employeeController.showSkillsForm);
-router.patch('/:id/skills',
-    validateUserId,
     validateSkillIds,
-    employeeController.updateSkills
+    employeeController.updateEmployment
 );
 
 

@@ -1,0 +1,12 @@
+<%# Områder medarbejderen arbejder i. Ingen flueben sender intet felt, og så ryddes områderne. %>
+<fieldset class="choice-fieldset">
+    <legend>Områder</legend>
+    <div class="chip-row">
+        <% areas.forEach(a => { %>
+            <label class="choice-chip">
+                <input type="checkbox" name="areas" value="<%= a %>" <%= selected.includes(a) ? 'checked' : '' %>>
+                <%= areaLabels[a] %>
+            </label>
+        <% }) %>
+    </div>
+</fieldset>
