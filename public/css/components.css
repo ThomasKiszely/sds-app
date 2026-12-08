@@ -371,6 +371,12 @@
     font-weight: 500;
 }
 
+/* Nummerfeltet på en kompetence er smalt, navnet får resten */
+.inline-form input.skill-number {
+    flex: 0 0 80px;
+    width: 80px;
+}
+
 .room-type-row input:hover,
 .room-type-row input:focus {
     border-color: var(--line);

@@ -45,6 +45,7 @@
                 <th scope="col">Medarbejder</th>
                 <th scope="col">Rolle</th>
                 <th scope="col">Område</th>
+                <th scope="col">Kompetencer</th>
                 <th scope="col">Arbejdstid</th>
                 <th scope="col">Timer pr. uge</th>
                 <th scope="col">Status</th>
@@ -67,6 +68,17 @@
                     <td data-label="Område">
                         <% if (job.areas && job.areas.length > 0) { %>
                             <%= job.areas.map(a => areaLabels[a]).join(', ') %>
+                        <% } else { %>
+                            <span class="muted">–</span>
+                        <% } %>
+                    </td>
+                    <td data-label="Kompetencer">
+                        <% if (e.skills && e.skills.length > 0) { %>
+                            <span class="tag-list">
+                                <% e.skills.forEach(s => { %>
+                                    <span class="tag" title="<%= s.number %> <%= s.name %>"><%= s.number %></span>
+                                <% }) %>
+                            </span>
                         <% } else { %>
                             <span class="muted">–</span>
                         <% } %>
@@ -104,6 +116,9 @@
                     </td>
                     <td data-label="" class="row-actions">
                         <button type="button" class="btn-small button-secondary" hx-get="/employees/<%= e._id %>/edit" hx-target="#overlay"><%- icon('clock-3') %> Arbejdstid</button>
+                        <% if (e.role === userRoles.cleaner) { %>
+                            <button type="button" class="btn-small button-secondary" hx-get="/employees/<%= e._id %>/skills" hx-target="#overlay"><%- icon('list-checks') %> Kompetencer</button>
+                        <% } %>
                     </td>
                 </tr>
             <% }) %>
