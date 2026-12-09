@@ -19,6 +19,12 @@
             <span class="home-card-text">Opret brugere, nulstil kodeord og styr roller.</span>
         </button>
 
+        <button type="button" class="home-card" hx-get="/admin/skills" hx-target="#content">
+            <%- icon('list-checks') %>
+            <span class="home-card-title">Kompetencer</span>
+            <span class="home-card-text">Opret de kompetencer, medarbejderne kan have, fx 1 Hovedrengøring.</span>
+        </button>
+
         <button type="button" class="home-card is-preview" hx-get="/preview/customer-group/discount" hx-target="#content">
             <%- icon('building-2') %>
             <span class="home-card-title">Gruppe-rabat <span class="preview-badge">Preview</span></span>

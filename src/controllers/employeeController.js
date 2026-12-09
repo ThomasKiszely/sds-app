@@ -1,6 +1,6 @@
 const userService = require('../services/userService');
 const { userRoles } = require('../utils/userRoles');
-const { areas, areaLabels } = require('../utils/areas');
+const { areas, areaLabels, normalizeArea } = require('../utils/areas');
 const { weekDays, weekDayLabels } = require('../utils/weekDays');
 
 // Roller vist som kort i Opret-panelet (rækkefølge som i wireframen)
@@ -20,6 +20,7 @@ async function listEmployees(req, res, next) {
         return res.render('employees/list', {
             employees,
             areaLabels,
+            normalizeArea,
             weekDayLabels,
         });
     } catch (error) {
@@ -63,13 +64,17 @@ async function createEmployee(req, res, next) {
 }
 
 // -----------------------------------------------------
-// Rediger arbejdstid-panel (HTMX → #overlay)
+// Rediger-panel: arbejdstid, områder og kompetencer (HTMX → #overlay)
 async function showEditForm(req, res, next) {
     try {
-        const employee = await userService.getEmployeeForEdit(req.params.id, req.session.user.role);
+        const { employee, skills } = await userService.getEditForm(req.params.id, req.session.user.role);
 
         return res.render('employees/_editDrawer', {
             employee,
+            skills,
+            selectedAreas: [...new Set((employee.employment?.areas ?? []).map(normalizeArea))],
+            areas: Object.values(areas),
+            areaLabels,
             weekDays: Object.values(weekDays),
             weekDayLabels,
         });
@@ -79,16 +84,17 @@ async function showEditForm(req, res, next) {
 }
 
 // -----------------------------------------------------
-// Gem kontrakttimer og arbejdstider (HTMX → #content)
+// Gem kontrakttimer, arbejdstider, områder og kompetencer (HTMX → #content)
 async function updateEmployment(req, res, next) {
     try {
         await userService.updateEmployment(
             req.params.id,
             req.body.employment || {},
-            req.session.user.role
+            req.session.user.role,
+            req.body.skills
         );
 
-        res.set('HX-Trigger', JSON.stringify({ toast: 'Arbejdstid gemt.' }));
+        res.set('HX-Trigger', JSON.stringify({ toast: 'Medarbejder opdateret.' }));
         return listEmployees(req, res, next);
     } catch (error) {
         next(error);
@@ -100,5 +106,5 @@ module.exports = {
     showCreateForm,
     createEmployee,
     showEditForm,
-    updateEmployment,
+    updateEmployment
 };

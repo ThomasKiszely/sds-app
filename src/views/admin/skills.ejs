@@ -1,0 +1,73 @@
+<article class="standard skills-page">
+    <button type="button" class="back-link" hx-get="/admin" hx-target="#content"><%- icon('arrow-left') %> Admin</button>
+
+    <header class="page-header">
+        <div class="page-title-row">
+            <h1>Kompetencer</h1>
+            <span class="page-count"><%= skills.length %> <%= skills.length === 1 ? 'kompetence' : 'kompetencer' %></span>
+        </div>
+        <p class="page-sub">Kompetencerne kan gives til medarbejderne under Medarbejdere.</p>
+    </header>
+
+    <% if (toast) { %>
+        <div class="notice notice-ok" role="status" style="margin-bottom: 14px"><%- icon('check') %> <%= toast %></div>
+    <% } %>
+
+    <form class="inline-form room-type-add" hx-post="/admin/skills" hx-target="#content">
+        <input type="number"
+               name="number"
+               class="skill-number"
+               placeholder="Nr."
+               aria-label="Nummer på ny kompetence"
+               min="1"
+               max="999"
+               step="1"
+               required>
+        <input type="text"
+               name="name"
+               placeholder="Ny kompetence, fx Hovedrengøring"
+               aria-label="Navn på ny kompetence"
+               maxlength="50"
+               required>
+        <button type="submit" class="btn-primary"><%- icon('plus') %> Tilføj</button>
+    </form>
+
+    <% if (skills.length === 0) { %>
+        <div class="empty-state">Der er ingen kompetencer endnu. Tilføj fx 1 Hovedrengøring eller 2 Skurvogne.</div>
+    <% } else { %>
+        <ul class="card room-type-list">
+            <% skills.forEach(s => { %>
+                <li class="room-type-row">
+                    <form class="inline-form" hx-put="/admin/skills/<%= s._id %>" hx-target="#content">
+                        <input type="number"
+                               name="number"
+                               class="skill-number"
+                               value="<%= s.number %>"
+                               aria-label="Nummer på kompetencen <%= s.name %>"
+                               min="1"
+                               max="999"
+                               step="1"
+                               required>
+                        <input type="text"
+                               name="name"
+                               value="<%= s.name %>"
+                               aria-label="Navn på kompetencen <%= s.name %>"
+                               maxlength="50"
+                               required>
+                        <button type="submit" class="btn-small">Gem</button>
+                    </form>
+                    <% let removeNote = '';
+                       if (s.userCount === 1) removeNote = ' Den bliver fjernet fra 1 medarbejder.';
+                       if (s.userCount > 1) removeNote = ' Den bliver fjernet fra ' + s.userCount + ' medarbejdere.'; %>
+                    <button type="button"
+                            class="btn-small btn-ghost"
+                            hx-delete="/admin/skills/<%= s._id %>"
+                            hx-target="#content"
+                            hx-confirm="Slet kompetencen &quot;<%= s.number %> <%= s.name %>&quot;?<%= removeNote %>">
+                        Slet
+                    </button>
+                </li>
+            <% }) %>
+        </ul>
+    <% } %>
+</article>

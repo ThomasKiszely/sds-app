@@ -258,6 +258,7 @@
     position: relative;
     display: inline-flex;
     align-items: center;
+    gap: 6px;
     min-height: 30px;
     margin: 0;
     padding: 5px 12px;
@@ -287,6 +288,26 @@
     background: var(--ink);
     border-color: var(--ink);
     color: #fff;
+}
+
+/* Kompetencens nummer som lille pille foran navnet */
+.skill-chip-num {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    border-radius: 999px;
+    background: rgba(0, 0, 0, 0.08);
+    font-size: 11px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+}
+
+.choice-chip:has(input:checked) .skill-chip-num {
+    background: rgba(255, 255, 255, 0.22);
 }
 
 .choice-chip:has(input:focus-visible) {
@@ -369,6 +390,12 @@
     border-color: transparent;
     background: transparent;
     font-weight: 500;
+}
+
+/* Nummerfeltet på en kompetence er smalt, navnet får resten */
+.inline-form input.skill-number {
+    flex: 0 0 80px;
+    width: 80px;
 }
 
 .room-type-row input:hover,
@@ -2365,7 +2392,8 @@ td.actions button,
     text-decoration: line-through;
 }
 
-.pboard-days-all {
+.pboard-days-all,
+.pboard-show-rejected {
     height: 30px;
     padding: 0 10px;
     border: 0;
@@ -2377,7 +2405,8 @@ td.actions button,
     cursor: pointer;
 }
 
-.pboard-days-all:hover {
+.pboard-days-all:hover,
+.pboard-show-rejected:hover {
     background: var(--brand-soft);
 }
 
@@ -2513,6 +2542,35 @@ td.actions button,
     color: var(--ok-ink);
     font-size: 10px;
     font-weight: 600;
+}
+
+.pboard-tag.is-warn {
+    background: var(--warn-bg);
+    color: var(--warn-ink);
+}
+
+.pboard-needs {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.pboard-needs .pboard-panel-note {
+    flex-wrap: wrap;
+}
+
+.pboard-proposal {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px;
+    border: 1px solid var(--ok-line);
+    border-radius: var(--r-md);
+    background: var(--ok-bg);
+}
+
+.pboard-show-rejected {
+    align-self: flex-start;
 }
 
 .pboard-person-btn {

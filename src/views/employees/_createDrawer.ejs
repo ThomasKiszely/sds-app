@@ -22,12 +22,12 @@
 
                 <div class="form-grid-2">
                     <div class="form-group">
-                        <label for="phoneNumber">Mobil</label>
-                        <input type="tel" id="phoneNumber" name="phoneNumber" placeholder="+45 12 34 56 78">
+                        <label for="email">E-mail</label>
+                        <input type="email" id="email" name="email" placeholder="navn@mail.dk" required>
                     </div>
                     <div class="form-group">
-                        <label for="email">E-mail (valgfri)</label>
-                        <input type="email" id="email" name="email" placeholder="navn@mail.dk">
+                        <label for="phoneNumber">Mobil (valgfri)</label>
+                        <input type="tel" id="phoneNumber" name="phoneNumber" placeholder="+45 12 34 56 78">
                     </div>
                 </div>
 
@@ -54,17 +54,7 @@
 
                 <%- include('_workFields', { employment: undefined }) %>
 
-                <fieldset class="choice-fieldset">
-                    <legend>Område</legend>
-                    <div class="chip-row">
-                        <% areas.forEach(a => { %>
-                            <label class="choice-chip">
-                                <input type="checkbox" name="areas" value="<%= a %>">
-                                <%= areaLabels[a] %>
-                            </label>
-                        <% }) %>
-                    </div>
-                </fieldset>
+                <%- include('_areaFields', { selected: [] }) %>
             </div>
 
             <div class="modal-footer">

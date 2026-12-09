@@ -31,6 +31,7 @@ const userSchema = new mongoose.Schema({
     // Ansættelsesoplysninger – bruges til planlægning af medarbejdere.
     // Alle felter er valgfri, så eksisterende brugere stadig er gyldige.
     employment: { type: employmentSchema, default: undefined },
+    skills: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Skill' }],
     mustChangePassword: { type: Boolean, default: true },
     active: { type: Boolean, default: true },
     createdAt: { type: Date, default: Date.now },

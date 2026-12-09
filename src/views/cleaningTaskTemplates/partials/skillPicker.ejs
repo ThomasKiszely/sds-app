@@ -1,0 +1,21 @@
+<%
+    // selected: id'er på de kompetencer opgaven allerede kræver (tom ved opret)
+    const selectedIds = (selected || []).map(s => String(s._id || s));
+%>
+<fieldset class="choice-fieldset">
+    <legend>Kræver kompetencer</legend>
+    <% if (skills.length === 0) { %>
+        <p class="muted choice-hint">Der er ingen kompetencer endnu. Admin opretter dem under Admin → Kompetencer.</p>
+    <% } else { %>
+        <%# Sendes altid med, så det at fjerne alle flueben også bliver gemt. Validatoren fjerner den tomme værdi. %>
+        <input type="hidden" name="skills" value="">
+        <div class="chip-row">
+            <% skills.forEach(s => { %>
+                <label class="choice-chip">
+                    <input type="checkbox" name="skills" value="<%= s._id %>" <%= selectedIds.includes(String(s._id)) ? 'checked' : '' %>>
+                    <span class="skill-chip-num"><%= s.number %></span><span><%= s.name %></span>
+                </label>
+            <% }) %>
+        </div>
+    <% } %>
+</fieldset>

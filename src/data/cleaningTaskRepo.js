@@ -1,4 +1,7 @@
 const CleaningTask = require('../models/CleaningTask');
+// Registrerer modellerne, som findWithTemplateSkills populerer
+require('../models/CleaningTaskTemplate');
+require('../models/Skill');
 
 // Opret task
 async function create(data) {
@@ -51,6 +54,13 @@ async function findTasksByIds(ids) {
     });
 }
 
+// Opgavelinjerne med deres skabelons kompetencer, også linjer der siden er slettet fra planen
+async function findWithTemplateSkills(ids) {
+    return CleaningTask.find({ _id: { $in: ids } }, { templateId: 1 })
+        .populate({ path: 'templateId', select: 'skills', populate: { path: 'skills', select: 'name' } })
+        .lean();
+}
+
 module.exports = {
     create,
     findById,
@@ -59,5 +69,6 @@ module.exports = {
     findDeletedByPlanId,
     updateById,
     deleteById,
-    findTasksByIds
+    findTasksByIds,
+    findWithTemplateSkills
 };

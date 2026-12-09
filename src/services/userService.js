@@ -1,4 +1,5 @@
 const userRepo = require('../data/userRepo');
+const skillRepo = require('../data/skillRepo');
 const bcrypt = require('bcrypt');
 const crypto = require('crypto');
 const { userRoles } = require('../utils/userRoles');
@@ -236,7 +237,6 @@ async function updateUser(id, { fullName, role, position, phoneNumber, email, ad
     };
 }
 
-// Medarbejder til Rediger arbejdstid-panelet
 async function getEmployeeForEdit(id, actorRole) {
     const user = await userRepo.findById(id);
     if (!user) {
@@ -247,18 +247,45 @@ async function getEmployeeForEdit(id, actorRole) {
     }
     return user;
 }
-// Opdater kun kontrakttimer og arbejdstider, så startdato og områder bevares
-async function updateEmployment(id, { hoursPerWeek, workHours}, actorRole) {
-    await getEmployeeForEdit(id, actorRole);
+// Medarbejderen til Rediger-panelet. Kun rengøringsmedarbejdere kan have kompetencer.
+async function getEditForm(id, actorRole) {
+    const employee = await getEmployeeForEdit(id, actorRole);
+    const skills = employee.role === userRoles.cleaner ? await skillRepo.findAll() : [];
+    return { employee, skills };
+}
+
+// Hver kompetence én gang. Alle skal findes, ellers gemmes intet.
+async function ensureSkillsExist(skillIds) {
+    const unique = [...new Set(skillIds.map(String))];
+    const found = await skillRepo.countByIds(unique);
+    if (found !== unique.length) {
+        throw userError('En eller flere kompetencer findes ikke længere. Luk panelet og prøv igen.');
+    }
+    return unique;
+}
+
+// Opdater kontrakttimer, arbejdstider og områder, så startdatoen bevares.
+// Kompetencer gemmes kun på rengøringsmedarbejdere og kun når formularen sender dem.
+async function updateEmployment(id, { hoursPerWeek, workHours, areas }, actorRole, skillIds) {
+    const employee = await getEmployeeForEdit(id, actorRole);
+
+    // Hele employment-objektet skrives på én gang. Dotted paths fejler i MongoDB
+    // når employment er null, så vi bygger objektet fra bunden.
+    const nextEmployment = {};
+    if (employee.employment?.startDate) nextEmployment.startDate = employee.employment.startDate;
+    if (hoursPerWeek !== undefined) nextEmployment.hoursPerWeek = hoursPerWeek;
+    if (workHours !== undefined) nextEmployment.workHours = workHours;
+    if (areas !== undefined) nextEmployment.areas = areas;
 
     const set = {};
     const unset = {};
 
-    if ( hoursPerWeek !== undefined) set['employment.hoursPerWeek'] = hoursPerWeek;
-    else unset['employment.hoursPerWeek'] = 1;
+    if (Object.keys(nextEmployment).length > 0) set.employment = nextEmployment;
+    else unset.employment = 1;
 
-    if (workHours !== undefined) set['employment.workHours'] = workHours;
-    else unset['employment.workHours'] = 1;
+    if (skillIds !== undefined && employee.role === userRoles.cleaner) {
+        set.skills = await ensureSkillsExist(skillIds);
+    }
 
     const update = {};
     if (Object.keys(set).length > 0) update['$set'] = set;
@@ -266,6 +293,7 @@ async function updateEmployment(id, { hoursPerWeek, workHours}, actorRole) {
 
     return userRepo.updateEmployment(id, update);
 }
+
 
 async function login(userName, password) {
     // 1. Find bruger
@@ -323,7 +351,7 @@ module.exports = {
     getUserById,
     updateUser,
     login,
-    getEmployeeForEdit,
+    getEditForm,
     updateEmployment,
     deleteUser
 };
