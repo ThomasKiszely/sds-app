@@ -1,4 +1,5 @@
 const { userRoles } = require("../utils/userRoles");
+const { userError } = require("../utils/userError");
 const { normalizeAddress, hasZipAndCity, ADDRESS_FORMAT_MESSAGE } = require("../utils/addressUtil");
 
 function validateCreateUser(req, res, next) {
@@ -53,7 +54,7 @@ function validateCreateUser(req, res, next) {
     if (email !== undefined) {
         const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
         if (!emailRegex.test(email)) {
-            return next(new Error("Ugyldig email"));
+            return next(userError("Ugyldig email", 400));
         }
     }
 
