@@ -16,7 +16,7 @@ function validateUserUpdate(req, res, next) {
         address
     } = req.body;
 
-    const forbidden = /[<>\/\\{}$]/;
+    const forbidden = /[<>/\\{}$]/;
 
     // --- fullName ---
     if (fullName !== undefined) {
