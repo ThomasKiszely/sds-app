@@ -38,5 +38,18 @@
         </form>
     </section>
 
+    <h2>Planlægning</h2>
+    <section class="card settings-grid">
+        <form hx-post="/admin/settings/monthlyHourLimit" hx-target="#settings-message">
+            <label for="monthlyHourLimit">Timegrænse pr. måned</label>
+            <div class="input-unit">
+                <input type="number" step="1" min="1" max="<%= maxMonthlyHourLimit %>" name="monthlyHourLimit" id="monthlyHourLimit" value="<%= monthlyHourLimit %>" required>
+                <span>timer</span>
+            </div>
+            <small>En sanitør med flere timer i måneden vises med rødt, og planlæggeren får en advarsel. Det stopper ikke planlægningen.</small>
+            <button type="submit" class="btn-small"><%- icon('check') %> Gem</button>
+        </form>
+    </section>
+
     <div id="settings-message" role="status"></div>
 </article>

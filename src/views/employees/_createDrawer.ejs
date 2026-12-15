@@ -8,7 +8,7 @@
             <button type="button" class="modal-close-btn" data-close-modal title="Luk">&times;</button>
         </div>
 
-        <form hx-post="/employees" hx-target="#content" class="drawer-form" data-employment-form>
+        <form hx-post="/employees" hx-target="#content" class="drawer-form">
             <div class="modal-body-scroll drawer-body">
                 <div class="form-group">
                     <label for="fullName">Fulde navn</label>
@@ -51,8 +51,6 @@
                     <label for="startDate">Startdato</label>
                     <input type="date" id="startDate" name="startDate">
                 </div>
-
-                <%- include('_workFields', { employment: undefined }) %>
 
                 <%- include('_areaFields', { selected: [] }) %>
             </div>

@@ -52,7 +52,7 @@
                         <% }) %>
                         <button type="button" class="pboard-days-all" data-all-days>Alle dage</button>
                     </div>
-                    <p class="pboard-panel-note">Kun de dage, planen har besøg på. Medarbejderne skal arbejde alle de valgte dage.</p>
+                    <p class="pboard-panel-note">Kun de dage, planen har besøg på.</p>
                 </fieldset>
             </form>
 
@@ -114,7 +114,7 @@
                 <p class="pboard-panel-warn"><%- icon('circle-alert') %> <%= w %></p>
             <% }) %>
 
-            <div class="pboard-panel-drop" data-drop-task="<%= v.id %>" data-conflicts="<%= JSON.stringify(v.conflicts) %>" data-available="<%= v.availableEmployeeIds.join(' ') %>">
+            <div class="pboard-panel-drop" data-drop-task="<%= v.id %>" data-conflicts="<%= JSON.stringify(v.conflicts) %>" data-hour-warnings="<%= JSON.stringify(v.hourWarnings) %>" data-available="<%= v.availableEmployeeIds.join(' ') %>">
                 <%- icon('users') %> <span class="pboard-card-drop-text">Træk en medarbejder hertil, eller vælg en nedenfor</span>
                 <span class="pboard-card-drop" aria-hidden="true"></span>
             </div>
@@ -127,9 +127,7 @@
                     <span class="pboard-person-text">
                         <strong><%= v.proposal.fullName %></strong>
                         <span><%= v.proposal.reason %></span>
-                        <% if (v.proposal.workWindow || v.proposal.freeMinutes !== null) { %>
-                            <span class="pboard-proposal-facts"><% if (v.proposal.workWindow) { %>Vagt <%= v.proposal.workWindow %><% } %><% if (v.proposal.workWindow && v.proposal.freeMinutes !== null) { %> · <% } %><% if (v.proposal.freeMinutes !== null) { %><%= hoursText(v.proposal.freeMinutes) %> t ledig i ugen<% } %></span>
-                        <% } %>
+                        <span class="pboard-proposal-facts"><%= hoursText(v.proposal.monthMinutes) %> t i <%= v.proposal.monthLabel %></span>
                         <% if (v.otherCount > 0) { %><span><%= v.otherCount %> <%= v.otherCount === 1 ? 'andet forslag' : 'andre forslag' %></span><% } %>
                     </span>
                     <button type="button" class="pboard-person-btn btn-primary"
@@ -155,11 +153,13 @@
                             <span class="avatar"><%= initials(c.fullName) %></span>
                             <span class="pboard-person-text">
                                 <strong><%= c.fullName %></strong>
-                                <span class="<%= c.eligible ? '' : 'is-warn' %>"><%= c.reason %><% if (c.eligible && c.freeMinutes !== null) { %> · <%= hoursText(c.freeMinutes) %> t ledig i ugen<% } %></span>
+                                <span class="<%= c.eligible ? '' : 'is-warn' %>"><%= c.reason %></span>
+                                <span class="<%= c.isOver ? 'is-warn' : '' %>"><%= hoursText(c.monthMinutes) %> t i <%= c.monthLabel %></span>
                             </span>
                             <% if (!c.conflict) { %>
                                 <button type="button" class="pboard-person-btn"
                                         hx-post="/planningBoard/assign" hx-target="#content"
+                                        <% if (c.hourWarning) { %>hx-confirm="<%= c.hourWarning %>. Vil du stadig sætte medarbejderen på?"<% } %>
                                         hx-vals='<%- vals({ employeeId: c.id }) %>'><%- icon('plus') %> Tilføj</button>
                             <% } %>
                         </li>

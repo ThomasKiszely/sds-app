@@ -1613,7 +1613,7 @@ td.actions button,
     font-variant-numeric: tabular-nums;
 }
 
-.pboard-hours.is-full {
+.pboard-hours.is-over {
     color: var(--brand);
     font-weight: 700;
 }
@@ -1632,31 +1632,16 @@ td.actions button,
     background: var(--ok-ink);
 }
 
-.pboard-bar span.is-full {
+.pboard-bar span.is-over {
     background: var(--brand);
 }
 
-.pboard-workdays {
+.pboard-staff-month {
     display: flex;
-    gap: 3px;
-}
-
-.pboard-workdays span {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 16px;
-    height: 14px;
-    border-radius: 3px;
-    background: var(--bg);
-    color: #B4AFA8;
-    font-size: 9px;
-    font-weight: 600;
-}
-
-.pboard-workdays span.is-on {
-    background: var(--ok-bg);
-    color: var(--ok-ink);
+    justify-content: space-between;
+    gap: 8px;
+    color: var(--muted);
+    font-size: 11px;
 }
 
 .pboard-staff-sub {
@@ -3276,45 +3261,6 @@ td.actions button,
     margin: 4px 0 0;
 }
 
-/* --------------------------------------------------
-   ARBEJDSTIDER (Fra/Til pr. ugedag i medarbejder-panelet)
--------------------------------------------------- */
-.work-hours-list {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    margin-top: 8px;
-}
-
-.work-hours-row {
-    display: grid;
-    grid-template-columns: 64px 1fr auto 1fr;
-    align-items: center;
-    column-gap: 8px;
-}
-
-.work-hours-day {
-    justify-content: center;
-}
-
-.work-hours-sep {
-    color: var(--muted);
-}
-
-.work-hours-row.is-off input[type="time"] {
-    background: var(--bg);
-    color: var(--muted);
-}
-
-.work-hours-error {
-    grid-column: 2 / -1;
-}
-
-.work-hours-copy {
-    align-self: flex-start;
-    margin-top: 10px;
-}
-
 .field-error {
     margin: 4px 0 0;
     font-size: 12px;
@@ -3325,8 +3271,18 @@ input.is-invalid {
     border-color: var(--brand);
 }
 
-.work-hours-line + .work-hours-line {
-    margin-top: 2px;
+/* Forrige/næste måned på medarbejderlisten */
+.month-nav {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.month-nav-label {
+    min-width: 120px;
+    text-align: center;
+    font-weight: 600;
+    text-transform: capitalize;
 }
 
 .row-actions {
@@ -3334,7 +3290,7 @@ input.is-invalid {
     white-space: nowrap;
 }
 
-/* Timer i arbejdstider ud af kontrakttimer ("45 af 250 t") */
+/* Timer i måneden ud af grænsen for overarbejde. Over grænsen er tallet rødt. */
 .hours-usage {
     display: flex;
     flex-direction: column;
@@ -3351,22 +3307,12 @@ input.is-invalid {
     background: var(--brand);
 }
 
-.hours-usage-note {
-    font-size: 12px;
+.hours-usage.is-over strong {
     color: var(--brand-dark);
 }
 
-.work-hours-total {
-    margin: 10px 0 0;
-    font-size: 13px;
-    color: var(--muted);
-}
-
-.work-hours-total strong {
-    color: var(--ink);
-}
-
-.work-hours-total.is-over strong {
+.hours-usage-note {
+    font-size: 12px;
     color: var(--brand-dark);
 }
 

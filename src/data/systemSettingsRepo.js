@@ -55,10 +55,22 @@ async function updateHourlyRate(value) {
     return settings.save();
 }
 
+async function updateMonthlyHourLimit(value) {
+    const settings = await SystemSettings.findOne();
+
+    if (!settings) {
+        return SystemSettings.create({ monthlyHourLimit: value });
+    }
+
+    settings.monthlyHourLimit = value;
+
+    return settings.save();
+}
 
 module.exports = {
     getSettings,
     updateSettings,
     updateEnvironmentalFee,
-    updateHourlyRate
+    updateHourlyRate,
+    updateMonthlyHourLimit
 };

@@ -1,5 +1,6 @@
 const systemSettingsRepo = require("../data/systemSettingsRepo");
 const { userError } = require("../utils/userError");
+const { MAX_MONTHLY_HOUR_LIMIT } = require("../utils/monthlyHours");
 
 async function getSettings() {
     return systemSettingsRepo.getSettings();
@@ -43,11 +44,21 @@ async function updateHourlyRate(rate) {
     return systemSettingsRepo.updateHourlyRate(value);
 }
 
+async function updateMonthlyHourLimit(hours) {
+    const value = Number(hours);
+
+    if (!Number.isInteger(value) || value < 1 || value > MAX_MONTHLY_HOUR_LIMIT) {
+        throw userError(`Timegrænsen skal være et helt antal timer mellem 1 og ${MAX_MONTHLY_HOUR_LIMIT}.`, 400);
+    }
+
+    return systemSettingsRepo.updateMonthlyHourLimit(value);
+}
 
 module.exports = {
     MAX_INFLATION_PERCENT,
     getSettings,
     updateInflationRate,
     updateEnvironmentalFee,
-    updateHourlyRate
+    updateHourlyRate,
+    updateMonthlyHourLimit
 };
