@@ -4,7 +4,7 @@ const { isObjectId } = require('../utils/isObjectId');
 const { timePattern } = require('../utils/timePattern');
 const { userError } = require('../utils/userError');
 const { formatDuration } = require('../utils/durationUtil');
-const { TRAVEL_MINUTES_BETWEEN_LOCATIONS } = require('../utils/planningBoard');
+const { TRAVEL_MINUTES_BETWEEN_LOCATIONS, MAX_SWAP_MOVES, idsInRejectionKey } = require('../utils/planningBoard');
 const { DAY_KEYS } = require('../utils/fixedVisits');
 
 // ?week=YYYY-MM-DD (en hvilken som helst dag i ugen). Uden: indeværende uge.
@@ -25,9 +25,17 @@ function requireTime(value, message) {
     return value;
 }
 
-// ?rejected=<id>,<id>: forslag, planlæggeren har afvist i panelet. Gemmes ikke.
+// Loft over afviste forslag i adressen. Så mange klikker ingen planlægger sig igennem.
+const MAX_REJECTED = 50;
+
+// ?rejected=<nøgle>,<nøgle>: forslag, planlæggeren har afvist i panelet. Gemmes ikke.
+// En nøgle er et medarbejder-id, eller ved en ombytning id'er sat sammen (se idsInRejectionKey).
+// Nøgler, der ikke består af gyldige id'er, ignoreres.
 function rejectedIdsFrom(value) {
-    return typeof value === 'string' ? value.split(',').filter(isObjectId) : [];
+    if (typeof value !== 'string') return [];
+    return value.split(',')
+        .filter(key => idsInRejectionKey(key)?.every(isObjectId))
+        .slice(0, MAX_REJECTED);
 }
 
 // ?panel=<besøg> / panel=<besøg>: besøget, der er åbent i panelet. Panelet tegnes med i svaret
@@ -94,6 +102,31 @@ const removeEmployee = action(
     planningBoardService.removeEmployee
 );
 
+// reassignments=<besøg>:<afløser>,<besøg>:<afløser>: hvem der overtager de besøg, medarbejderen flyttes fra
+function reassignmentsFrom(value) {
+    if (typeof value !== 'string' || value === '') throw userError('Vælg hvem der overtager.');
+    const pairs = value.split(',');
+    if (pairs.length > MAX_SWAP_MOVES) throw userError('Der er for mange besøg i byttet.');
+    return pairs.map(pair => {
+        const parts = pair.split(':');
+        if (parts.length !== 2) throw userError('Ugyldigt byt.');
+        const [taskId, employeeId] = parts;
+        return {
+            taskId: requireId(taskId, 'Ugyldigt besøg.'),
+            employeeId: requireId(employeeId, 'Vælg en afløser.'),
+        };
+    });
+}
+
+// POST /planningBoard/swap: godkend et forslag om at bytte en medarbejder over fra et andet besøg
+const swapEmployee = action(
+    body => ({
+        employeeId: requireId(body.employeeId, 'Vælg en medarbejder.'),
+        reassignments: reassignmentsFrom(body.reassignments),
+    }),
+    planningBoardService.swapEmployee
+);
+
 // fixedDays=monday&fixedDays=friday, kun når "Fast" er valgt
 function fixedDaysFrom(body) {
     if (body.scope !== 'fixed') return [];
@@ -127,5 +160,6 @@ module.exports = {
     stopFixed,
     assignEmployee,
     removeEmployee,
+    swapEmployee,
     reschedule,
 };

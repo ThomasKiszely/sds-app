@@ -62,13 +62,9 @@ async function updateEmployment(id, update) {
     );
 }
 
-// Medarbejdere på planlægningstavlen: aktive rengøringsfolk og alle andre
-// aktive brugere med registrerede arbejdstider
 async function findPlannableEmployees() {
-    return User.find(
-        { active: true, $or: [{ role: userRoles.cleaner }, { 'employment.workHours.0': { $exists: true } }] },
-        { fullName: 1, employment: 1, skills: 1 }
-    ).sort({ fullName: 1 }).lean();
+    return User.find({ active: true, role: userRoles.cleaner }, { fullName: 1, employment: 1, skills: 1 })
+        .sort({ fullName: 1 }).lean();
 }
 
 // Hvor mange medarbejdere har kompetencen (vises, før den slettes)
@@ -95,8 +91,8 @@ module.exports = {
     getAllUsers,
     updatePassword,
     updateUser,
-    updateEmployment,
     deleteUser,
+    updateEmployment,
     findPlannableEmployees,
     countWithSkill,
     removeSkillFromAll

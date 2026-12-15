@@ -1,27 +1,45 @@
 const userService = require('../services/userService');
 const { userRoles } = require('../utils/userRoles');
 const { areas, areaLabels, normalizeArea } = require('../utils/areas');
-const { weekDays, weekDayLabels } = require('../utils/weekDays');
+const { todayUtc } = require('../utils/scheduleRules');
+const { monthKeyOf, parseMonthKey, addMonths, monthName } = require('../utils/monthlyHours');
+const { userError } = require('../utils/userError');
+const { roleLabel } = require('../utils/viewHelpers');
 
 // Roller vist som kort i Opret-panelet (rækkefølge som i wireframen)
 const roleChoices = [
-    { value: userRoles.cleaner, title: 'Rengøring', text: 'Ser egne besøg og tjeklister' },
-    { value: userRoles.seller, title: 'Salg', text: 'Laver tilbud ude hos kunden' },
-    { value: userRoles.planner, title: 'Planner', text: 'Planlægger og opretter medarbejdere' },
-    { value: userRoles.admin, title: 'Admin', text: 'Fuld adgang' },
+    { value: userRoles.cleaner, title: roleLabel(userRoles.cleaner), text: 'Ser egne besøg og tjeklister' },
+    { value: userRoles.seller, title: roleLabel(userRoles.seller), text: 'Laver tilbud ude hos kunden' },
+    { value: userRoles.sellerPlanner, title: roleLabel(userRoles.sellerPlanner), text: 'Laver tilbud og planlægger' },
+    { value: userRoles.planner, title: roleLabel(userRoles.planner), text: 'Planlægger og opretter medarbejdere' },
+    { value: userRoles.admin, title: roleLabel(userRoles.admin), text: 'Fuld adgang' },
 ];
+
+function monthFrom(value) {
+    if (value === undefined || value === '') return monthKeyOf(todayUtc());
+    if (!parseMonthKey(value)) throw userError('Vælg en gyldig måned.');
+    return value;
+}
 
 // -----------------------------------------------------
 // Liste over medarbejdere (admin og planner ser alle)
 async function listEmployees(req, res, next) {
     try {
-        const employees = await userService.getAllUsers();
+        const month = monthFrom(req.query.month);
+        const { employees, monthMinutes, hourLimit } = await userService.getEmployeeOverview(month);
 
         return res.render('employees/list', {
             employees,
             areaLabels,
             normalizeArea,
-            weekDayLabels,
+            monthMinutes,
+            hourLimit,
+            month: {
+                label: `${monthName(month)} ${month.slice(0, 4)}`,
+                prev: addMonths(month, -1),
+                next: addMonths(month, 1),
+                isCurrent: month === monthKeyOf(todayUtc()),
+            },
         });
     } catch (error) {
         next(error);
@@ -37,8 +55,6 @@ function showCreateForm(req, res) {
         roles: roleChoices.filter(r => userService.canManage(actorRole, r.value)),
         areas: Object.values(areas),
         areaLabels,
-        weekDays: Object.values(weekDays),
-        weekDayLabels,
         isAdmin: actorRole === userRoles.admin,
     });
 }
@@ -64,7 +80,7 @@ async function createEmployee(req, res, next) {
 }
 
 // -----------------------------------------------------
-// Rediger-panel: arbejdstid, områder og kompetencer (HTMX → #overlay)
+// Rediger-panel: områder og kompetencer (HTMX → #overlay)
 async function showEditForm(req, res, next) {
     try {
         const { employee, skills } = await userService.getEditForm(req.params.id, req.session.user.role);
@@ -75,8 +91,6 @@ async function showEditForm(req, res, next) {
             selectedAreas: [...new Set((employee.employment?.areas ?? []).map(normalizeArea))],
             areas: Object.values(areas),
             areaLabels,
-            weekDays: Object.values(weekDays),
-            weekDayLabels,
         });
     } catch (error) {
         next(error);
@@ -84,7 +98,7 @@ async function showEditForm(req, res, next) {
 }
 
 // -----------------------------------------------------
-// Gem kontrakttimer, arbejdstider, områder og kompetencer (HTMX → #content)
+// Gem områder og kompetencer (HTMX → #content)
 async function updateEmployment(req, res, next) {
     try {
         await userService.updateEmployment(

@@ -3,18 +3,27 @@ const scheduledTaskService = require('./scheduledTaskService');
 const fixedVisitRepo = require('../data/fixedVisitRepo');
 const cleaningTaskRepo = require('../data/cleaningTaskRepo');
 const {
-    DAY_KEYS, dayKeyOf, followsRule, applyRuleToFollowing, agreementDays, daysText, inWeekOrder,
+    dayKeyOf, followsRule, applyRuleToFollowing, agreementDays, daysText, inWeekOrder,
 } = require('../utils/fixedVisits');
 const { daysLabels, daysShortLabels } = require('../utils/dayEnum');
 const userRepo = require('../data/userRepo');
+const systemSettingsRepo = require('../data/systemSettingsRepo');
 const {
-    buildBoard, suggestTime, suggestionsFor, conflictFor, warningsFor, endTimeFor,
+    buildBoard, suggestTime, suggestionsFor, conflictFor, warningsFor, endTimeFor, swapProblem, lowerFirst, listText,
 } = require('../utils/planningBoard');
+const { createKeyedLock } = require('../utils/keyedLock');
 const { addDays, toIsoDate, planDays } = require('../utils/scheduleRules');
+const { monthKeyOf, monthRange, hourLimitOf } = require('../utils/monthlyHours');
 const { userError, ensureExists } = require('../utils/userError');
 const { areaOfLocation } = require('../utils/areas');
 
 const DUPLICATE_KEY = 11000;
+
+// Ændringer i bemandingen på samme uge kører én ad gangen: hvert kald læser ugen, tjekker
+// for dobbeltbooking og skriver, før det næste læser. Ellers kan to samtidige kald begge
+// se en medarbejder som ledig og sætte vedkommende på to besøg på samme tid.
+const weekLock = createKeyedLock();
+const withWeekLock = (weekStart, run) => weekLock(toIsoDate(weekStart), run);
 
 const longDate = (date) => date.toLocaleDateString('da-DK', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
 
@@ -60,6 +69,10 @@ function toBoardTask(s, skillsByCleaningTask) {
     };
 }
 
+function toHoursTask(s) {
+    return { date: s.date, expectedMinutes: s.expectedMinutes || 0, employeeIds: (s.employeeIds || []).map(String) };
+}
+
 // Kompetencer pr. opgavelinje (CleaningTask-id). Slås op hver gang, så ændringer
 // på en opgaveskabelon gælder både nye og eksisterende besøg.
 async function loadSkillsByCleaningTask(scheduled) {
@@ -70,9 +83,13 @@ async function loadSkillsByCleaningTask(scheduled) {
 }
 
 async function loadWeek(weekStart) {
-    const [users, scheduled] = await Promise.all([
+    const weekEnd = addDays(weekStart, 6);
+    const [users, scheduled, monthScheduled, settings] = await Promise.all([
         userRepo.findPlannableEmployees(),
-        scheduledTaskRepo.findForBoard(weekStart, addDays(weekStart, 6)),
+        scheduledTaskRepo.findForBoard(weekStart, weekEnd),
+        // Timegrænsen gælder hele måneden, så alle månedens besøg tæller med
+        scheduledTaskRepo.findForHours(monthRange(monthKeyOf(weekStart)).from, monthRange(monthKeyOf(weekEnd)).to),
+        systemSettingsRepo.getSettings(),
     ]);
     const customerIds = [...new Set(scheduled.map(s => String(s.customerId?._id ?? s.customerId)))];
     const [skillsByCleaningTask, knownEmployees] = await Promise.all([
@@ -82,12 +99,13 @@ async function loadWeek(weekStart) {
     return {
         employees: users.map(user => toEmployee(user, knownEmployees)),
         tasks: scheduled.map(s => toBoardTask(s, skillsByCleaningTask)),
+        monthTasks: monthScheduled.map(toHoursTask),
+        hourLimit: hourLimitOf(settings),
     };
 }
 
 async function getBoard(weekStart) {
-    const { employees, tasks } = await loadWeek(weekStart);
-    return buildBoard({ weekStart, employees, tasks });
+    return buildBoard({ weekStart, ...await loadWeek(weekStart) });
 }
 
 // Når en uge åbnes: dan ugens besøg ud fra rengøringsplanerne, og vis så tavlen
@@ -102,39 +120,50 @@ function findTask(tasks, taskId) {
     return task;
 }
 
-const lowerFirst = (text) => text.charAt(0).toLowerCase() + text.slice(1);
+function findEmployee(employees, employeeId, message) {
+    const employee = employees.find(e => e.id === employeeId);
+    ensureExists(employee, message);
+    return employee;
+}
+
+// Medarbejderens andre besøg samme dag som task
+function sameDayOf(tasks, employeeId, task) {
+    return tasks.filter(t =>
+        t.id !== task.id && t.employeeIds.includes(employeeId) && t.date.getTime() === task.date.getTime());
+}
 
 /**
  * Sætter en medarbejder på et besøg. Et besøg uden tidspunkt får et forslag
- * ud fra medarbejderens dag. Er medarbejderen optaget, har fri eller arbejder
- * på andre tider, afvises det med grunden: tavlen dobbeltbooker ikke.
+ * ud fra medarbejderens dag. Er medarbejderen optaget på samme tid, afvises det
+ * med grunden: tavlen dobbeltbooker ikke. Over timegrænsen er tilladt, men giver en advarsel.
  * Returnerer { board, warnings } for medarbejderen på besøget.
  */
 async function assignEmployee({ weekStart, taskId, employeeId }) {
-    const { employees, tasks } = await loadWeek(weekStart);
-    const task = findTask(tasks, taskId);
-    const employee = employees.find(e => e.id === employeeId);
-    ensureExists(employee, 'Medarbejderen findes ikke på tavlen.');
+    return withWeekLock(weekStart, async () => {
+        const { employees, tasks } = await loadWeek(weekStart);
+        const task = findTask(tasks, taskId);
+        const employee = findEmployee(employees, employeeId, 'Medarbejderen findes ikke på tavlen.');
 
-    const sameDay = tasks.filter(t =>
-        t.id !== taskId && t.employeeIds.includes(employeeId) && t.date.getTime() === task.date.getTime());
-    const time = task.startTime ? null : suggestTime({ employee, task, sameDay });
+        const sameDay = sameDayOf(tasks, employeeId, task);
+        const time = task.startTime ? null : suggestTime({ task, sameDay });
 
-    const planned = { ...task, ...time, employeeIds: [...task.employeeIds, employeeId] };
-    const conflict = conflictFor(employee, planned, sameDay);
-    if (conflict) throw userError(`${employee.fullName} kan ikke tage besøget: ${lowerFirst(conflict)}.`, 409);
+        const conflict = conflictFor({ ...task, ...time }, sameDay);
+        if (conflict) throw userError(`${employee.fullName} kan ikke tage besøget: ${lowerFirst(conflict)}.`, 409);
 
-    await scheduledTaskRepo.addEmployee(taskId, employeeId, time);
+        await scheduledTaskRepo.addEmployee(taskId, employeeId, time);
 
-    const board = await getBoard(weekStart);
-    return { board, warnings: warningsFor(board, taskId, employeeId) };
+        const board = await getBoard(weekStart);
+        return { board, warnings: warningsFor(board, taskId, employeeId) };
+    });
 }
 
 async function removeEmployee({ weekStart, taskId, employeeId }) {
-    const { tasks } = await loadWeek(weekStart);
-    findTask(tasks, taskId);
-    await scheduledTaskRepo.removeEmployee(taskId, employeeId);
-    return { board: await getBoard(weekStart), warnings: [] };
+    return withWeekLock(weekStart, async () => {
+        const { tasks } = await loadWeek(weekStart);
+        findTask(tasks, taskId);
+        await scheduledTaskRepo.removeEmployee(taskId, employeeId);
+        return { board: await getBoard(weekStart), warnings: [] };
+    });
 }
 
 // Hver advarsel én gang, også når den gælder hele besøget
@@ -144,36 +173,102 @@ function warningsForAll(board, taskId, employeeIds) {
 
 // "Anna Holm og Bo Berg" ud fra id'er på tavlen
 function namesOf(board, employeeIds) {
-    const names = employeeIds.map(id => board.staff.find(s => s.id === String(id))?.fullName).filter(Boolean);
-    return names.length > 1 ? `${names.slice(0, -1).join(', ')} og ${names[names.length - 1]}` : (names[0] ?? '');
-}
-
-// Første dato på ugedagen day fra og med from
-function nextDateOf(from, day) {
-    return addDays(from, (DAY_KEYS.indexOf(day) - from.getUTCDay() + 7) % 7);
+    return listText(employeeIds.map(id => board.staff.find(s => s.id === String(id))?.fullName).filter(Boolean));
 }
 
 /**
- * Hvorfor medarbejderne ikke kan tage besøget på de valgte ugedage, fx
- * "Anna Holm arbejder ikke fredag". Tjekker arbejdsdage og arbejdstid, ikke andre besøg:
- * de skifter fra uge til uge. Varigheden er planens besøg den dag i den viste uge.
+ * Udfører skrivningerne i rækkefølge. Fejler én, rulles den og de udførte tilbage i omvendt
+ * rækkefølge, før fejlen kastes videre, så intet besøg står halvt ændret. Virker uden
+ * replica set, hvor MongoDB ikke har transaktioner. Hvert undo må gerne køre, selvom
+ * skrivningen aldrig nåede databasen: addEmployee og removeEmployee ændrer intet to gange.
  */
-function agreementProblems({ task, days, startTime, employees, weekTasks }) {
-    const problems = [];
-    for (const day of inWeekOrder(days)) {
-        const sameDay = weekTasks.find(t => t.planId === task.planId && dayKeyOf(t.date) === day) ?? task;
-        const sample = { ...sameDay, date: nextDateOf(task.date, day), startTime };
-        for (const employeeId of task.employeeIds) {
-            const employee = employees.find(e => e.id === employeeId);
-            const conflict = employee && conflictFor(employee, sample, []);
-            if (!conflict) continue;
-            const dayName = daysLabels[day].toLowerCase();
-            problems.push(conflict.startsWith('Arbejder ikke')
-                ? `${employee.fullName} arbejder ikke ${dayName}`
-                : `${employee.fullName} kan ikke ${dayName}: ${lowerFirst(conflict)}`);
+async function writeAll(steps) {
+    const started = [];
+    try {
+        for (const step of steps) {
+            started.push(step);
+            await step.run();
         }
+    } catch (error) {
+        for (const step of started.reverse()) {
+            try {
+                await step.undo();
+            } catch (undoError) {
+                console.error('Kunne ikke rulle en ændring på planlægningstavlen tilbage:', undoError);
+            }
+        }
+        throw error;
     }
-    return problems;
+}
+
+// Afløserne sættes på først og specialisten fjernes sidst, så intet besøg står uden
+// medarbejder, mens byttet skrives
+function swapSteps(taskId, employeeId, moves) {
+    const add = (id, who) => () => scheduledTaskRepo.addEmployee(id, who, null);
+    const remove = (id, who) => () => scheduledTaskRepo.removeEmployee(id, who);
+    return [
+        ...moves.map(({ displaced, replacement }) =>
+            ({ run: add(displaced.id, replacement.id), undo: remove(displaced.id, replacement.id) })),
+        { run: add(taskId, employeeId), undo: remove(taskId, employeeId) },
+        ...moves.map(({ displaced }) =>
+            ({ run: remove(displaced.id, employeeId), undo: add(displaced.id, employeeId) })),
+    ];
+}
+
+/**
+ * Godkender en ombytning: employeeId flyttes fra de besøg, der ligger samtidig med taskId,
+ * over på taskId, og hver afløser overtager det besøg, den står ud for.
+ * reassignments: [{ taskId, employeeId }] for hvert besøg, medarbejderen forlader.
+ * Forslaget tjekkes igen mod ugen, som den er nu, med de samme regler som tavlen bruger til
+ * at foreslå det. Er det forældet, afvises det med 409, og intet skrives.
+ */
+async function swapEmployee({ weekStart, taskId, employeeId, reassignments }) {
+    return withWeekLock(weekStart, async () => {
+        const week = await loadWeek(weekStart);
+        const { employees, tasks } = week;
+        const target = findTask(tasks, taskId);
+        const specialist = findEmployee(employees, employeeId, 'Medarbejderen findes ikke på tavlen.');
+        if (!target.startTime) throw userError('Giv besøget et tidspunkt, før en medarbejder byttes over.');
+        if (target.employeeIds.includes(employeeId)) {
+            throw userError(`${specialist.fullName} står allerede på besøget.`, 409);
+        }
+        if (reassignments.length === 0) throw userError('Vælg hvem der overtager.');
+        if (new Set(reassignments.map(r => r.taskId)).size !== reassignments.length) {
+            throw userError('Hvert besøg kan kun få én afløser.');
+        }
+
+        const moves = reassignments.map(r => {
+            if (r.taskId === taskId) throw userError('Besøget kan ikke bytte med sig selv.');
+            const displaced = findTask(tasks, r.taskId);
+            const replacement = findEmployee(employees, r.employeeId, 'Afløseren findes ikke på tavlen.');
+            if (replacement.id === specialist.id) throw userError('Afløseren skal være en anden end den, der flyttes.');
+            if (!displaced.employeeIds.includes(employeeId)) {
+                throw userError(`${specialist.fullName} står ikke længere på ${displaced.customerName}.`, 409);
+            }
+            if (displaced.employeeIds.includes(replacement.id)) {
+                throw userError(`${replacement.fullName} står allerede på ${displaced.customerName}.`, 409);
+            }
+            return { displaced, replacement };
+        });
+
+        const problem = swapProblem({ ...week, taskId, employeeId, reassignments });
+        if (problem) throw userError(problem, 409);
+
+        await writeAll(swapSteps(taskId, employeeId, moves));
+
+        const board = await getBoard(weekStart);
+        const warnings = [...new Set([
+            ...warningsFor(board, taskId, employeeId),
+            ...moves.flatMap(m => warningsFor(board, m.displaced.id, m.replacement.id)),
+        ])];
+        const from = listText(moves.map(m => m.displaced.customerName));
+        const takeovers = listText(moves.map(m => `${m.replacement.fullName} overtager ${m.displaced.customerName}`));
+        return {
+            board,
+            warnings,
+            notice: `${specialist.fullName} er flyttet fra ${from} til ${target.customerName}. ${takeovers}.`,
+        };
+    });
 }
 
 // Gør aftalen gældende for de senere besøg på dagen (newRule) eller rydder dem (null)
@@ -187,11 +282,10 @@ async function applyToDay(task, day, oldRule, newRule) {
  * Lægger besøget på en dato og et starttidspunkt. Sluttiden følger af besøgets opgaver.
  * fixedDays: ugedage (dayEnum), hvor tidspunkt og medarbejdere bliver en fast aftale for planen.
  * De senere besøg på dagene følger med, undtagen dem, der er lavet om enkeltvis. Dage, der var
- * med i besøgets aftale men ikke er valgt nu, stopper. Kan en medarbejder ikke en af dagene,
- * gemmes intet, og planlæggeren får grunden.
+ * med i besøgets aftale men ikke er valgt nu, stopper.
  */
 async function reschedule({ weekStart, taskId, date, startTime, fixedDays = [] }) {
-    const { employees, tasks } = await loadWeek(weekStart);
+    const { tasks } = await loadWeek(weekStart);
     const task = findTask(tasks, taskId);
     const fixed = fixedDays.length > 0;
     let planRules = [];
@@ -204,10 +298,6 @@ async function reschedule({ weekStart, taskId, date, startTime, fixedDays = [] }
         const missing = fixedDays.filter(day => !offered.includes(day));
         if (missing.length > 0) {
             throw userError(`Planen har ikke besøg ${daysText(missing)}.`);
-        }
-        const problems = agreementProblems({ task, days: fixedDays, startTime, employees, weekTasks: tasks });
-        if (problems.length > 0) {
-            throw userError(`Den faste aftale er ikke gemt. ${problems.join('. ')}. Fjern dagen eller medarbejderen, og gem igen.`, 409);
         }
         planRules = await fixedVisitRepo.findByPlanIds([task.planId]);
     }
@@ -338,6 +428,7 @@ module.exports = {
     openWeek,
     assignEmployee,
     removeEmployee,
+    swapEmployee,
     reschedule,
     stopFixed,
     getVisitPanel,

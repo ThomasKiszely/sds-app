@@ -1,17 +1,19 @@
 version: 2
-updates:
-  - package-ecosystem: npm
-    directory: /
+
+# Alle opdateringer (npm og GitHub Actions, også større versioner) kommer i én samlet PR om ugen
+multi-ecosystem-groups:
+  alle-opdateringer:
     target-branch: develop
     schedule:
       interval: weekly
-    open-pull-requests-limit: 5
-    groups:
-      minor-and-patch:
-        update-types: [minor, patch]
+
+updates:
+  - package-ecosystem: npm
+    directory: /
+    patterns: ["*"]
+    multi-ecosystem-group: alle-opdateringer
 
   - package-ecosystem: github-actions
     directory: /
-    target-branch: develop
-    schedule:
-      interval: monthly
+    patterns: ["*"]
+    multi-ecosystem-group: alle-opdateringer

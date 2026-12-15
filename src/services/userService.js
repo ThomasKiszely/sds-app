@@ -1,5 +1,9 @@
 const userRepo = require('../data/userRepo');
 const skillRepo = require('../data/skillRepo');
+const scheduledTaskRepo = require('../data/scheduledTaskRepo');
+const systemSettingsRepo = require('../data/systemSettingsRepo');
+const { minutesByEmployee } = require('../utils/planningBoard');
+const { monthRange, hourLimitOf } = require('../utils/monthlyHours');
 const bcrypt = require('bcrypt');
 const crypto = require('crypto');
 const { userRoles } = require('../utils/userRoles');
@@ -11,8 +15,8 @@ function canManage(actorRole, targetRole) {
     if (actorRole === userRoles.admin) {
         return Object.values(userRoles).includes(targetRole);
     }
-    if (actorRole === userRoles.planner) {
-        return [userRoles.planner, userRoles.seller, userRoles.cleaner].includes(targetRole);
+    if (actorRole === userRoles.planner || actorRole === userRoles.sellerPlanner) {
+        return [userRoles.planner, userRoles.seller, userRoles.sellerPlanner, userRoles.cleaner].includes(targetRole);
     }
     return false;
 }
@@ -237,6 +241,17 @@ async function updateUser(id, { fullName, role, position, phoneNumber, email, ad
     };
 }
 
+async function getEmployeeOverview(month) {
+    const { from, to } = monthRange(month);
+    const [employees, tasks, settings] = await Promise.all([
+        userRepo.getAllUsers(),
+        scheduledTaskRepo.findForHours(from, to),
+        systemSettingsRepo.getSettings(),
+    ]);
+    const minutes = minutesByEmployee(tasks.map(t => ({ ...t, employeeIds: t.employeeIds.map(String) })));
+    return { employees, monthMinutes: Object.fromEntries(minutes), hourLimit: hourLimitOf(settings) };
+}
+
 async function getEmployeeForEdit(id, actorRole) {
     const user = await userRepo.findById(id);
     if (!user) {
@@ -264,17 +279,14 @@ async function ensureSkillsExist(skillIds) {
     return unique;
 }
 
-// Opdater kontrakttimer, arbejdstider og områder, så startdatoen bevares.
-// Kompetencer gemmes kun på rengøringsmedarbejdere og kun når formularen sender dem.
-async function updateEmployment(id, { hoursPerWeek, workHours, areas }, actorRole, skillIds) {
+// Startdatoen bevares. Kompetencer gemmes kun på rengøringsmedarbejdere og kun når formularen sender dem.
+async function updateEmployment(id, { areas }, actorRole, skillIds) {
     const employee = await getEmployeeForEdit(id, actorRole);
 
     // Hele employment-objektet skrives på én gang. Dotted paths fejler i MongoDB
     // når employment er null, så vi bygger objektet fra bunden.
     const nextEmployment = {};
     if (employee.employment?.startDate) nextEmployment.startDate = employee.employment.startDate;
-    if (hoursPerWeek !== undefined) nextEmployment.hoursPerWeek = hoursPerWeek;
-    if (workHours !== undefined) nextEmployment.workHours = workHours;
     if (areas !== undefined) nextEmployment.areas = areas;
 
     const set = {};
@@ -351,6 +363,8 @@ module.exports = {
     getUserById,
     updateUser,
     login,
+    getEmployeeForEdit,
+    getEmployeeOverview,
     getEditForm,
     updateEmployment,
     deleteUser

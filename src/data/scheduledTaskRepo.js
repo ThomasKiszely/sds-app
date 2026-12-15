@@ -68,6 +68,13 @@ async function findForBoard(from, to) {
         .lean();
 }
 
+async function findForHours(from, to) {
+    return ScheduledTask.find(
+        { date: { $gte: from, $lte: to }, 'employeeIds.0': { $exists: true } },
+        { date: 1, expectedMinutes: 1, employeeIds: 1 }
+    ).lean();
+}
+
 // Hvilke medarbejdere har været på et besøg hos hver kunde før beforeDate: [{ customerId, employeeIds }]
 async function findKnownEmployeesByCustomer(customerIds, beforeDate = todayUtc()) {
     const ids = customerIds.map(String).filter(isObjectId);
@@ -127,6 +134,7 @@ module.exports = {
     applyChanges,
     findByIdWithDetails,
     findForBoard,
+    findForHours,
     findKnownEmployeesByCustomer,
     addEmployee,
     removeEmployee,
