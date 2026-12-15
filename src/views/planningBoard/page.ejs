@@ -23,7 +23,7 @@
     const openId = panel ? panel.id : null;
 
     // Det åbne besøg viser panelets forslag, så kortet følger med, når et forslag afvises
-    const suggestedNameOf = (v) => (v.id === openId ? panel.proposal?.fullName : v.suggestedName);
+    const suggestedNameOf = (v) => (v.id === openId ? panel.suggestedName : v.suggestedName);
     const metaLine = (v) => {
         if (v.status === 'unstaffed') {
             const suggested = suggestedNameOf(v);
