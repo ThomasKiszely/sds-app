@@ -1,5 +1,5 @@
 const { icon } = require('./icons');
-const { roleGroups } = require('./userRoles');
+const { userRoles, roleGroups } = require('./userRoles');
 
 // Navneendelser, der ikke er et efternavn ("Christopher Montgomery III" -> "CM")
 const NAME_SUFFIXES = /^(jr\.?|sr\.?|ii|iii|iv)$/i;
@@ -25,10 +25,11 @@ function kr(value, decimals = 0) {
 }
 
 const roleLabels = {
-    admin: 'Admin',
-    planner: 'Planner',
-    seller: 'Salg',
-    cleaner: 'Rengøring',
+    [userRoles.admin]: 'Admin',
+    [userRoles.planner]: 'Planlægning',
+    [userRoles.seller]: 'Salg',
+    [userRoles.cleaner]: 'Rengøring',
+    [userRoles.sellerPlanner]: 'Salg og planlægning',
 };
 
 function roleLabel(role) {
