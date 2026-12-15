@@ -25,18 +25,23 @@ function requireTime(value, message) {
     return value;
 }
 
+// ?rejected=<id>,<id>: forslag, planlæggeren har afvist i panelet. Gemmes ikke.
+function rejectedIdsFrom(value) {
+    return typeof value === 'string' ? value.split(',').filter(isObjectId) : [];
+}
+
 // ?panel=<besøg> / panel=<besøg>: besøget, der er åbent i panelet. Panelet tegnes med i svaret
 // (hx-swap-oob i #overlay), så tavle og panel altid viser det samme.
 // Kun ved HTMX-kald: ved fuld sideindlæsning findes #overlay allerede i layoutet.
-async function panelFor(req, board, value) {
+async function panelFor(req, board, value, rejectedIds) {
     if (!req.get('HX-Request') || value === undefined || value === '') return { panelRequested: false, panel: null };
     if (!isObjectId(value)) return { panelRequested: true, panel: null };
-    return { panelRequested: true, panel: await planningBoardService.getVisitPanel(board, value) };
+    return { panelRequested: true, panel: await planningBoardService.getVisitPanel(board, value, rejectedIds) };
 }
 
-async function render(req, res, { board, warnings = null, notice = null }, panelValue) {
+async function render(req, res, { board, warnings = null, notice = null }, panelValue, rejectedIds = []) {
     const weekStart = parseIsoDate(board.weekStart);
-    const { panelRequested, panel } = await panelFor(req, board, panelValue);
+    const { panelRequested, panel } = await panelFor(req, board, panelValue, rejectedIds);
     return res.render('planningBoard/page', {
         board,
         warnings,
@@ -67,11 +72,11 @@ function action(readInput, run) {
     };
 }
 
-// GET /planningBoard?week&panel
+// GET /planningBoard?week&panel&rejected
 async function showBoard(req, res, next) {
     try {
         const board = await planningBoardService.openWeek(weekStartFrom(req.query.week));
-        return await render(req, res, { board }, req.query.panel);
+        return await render(req, res, { board }, req.query.panel, rejectedIdsFrom(req.query.rejected));
     } catch (error) {
         next(error);
     }

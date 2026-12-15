@@ -1,6 +1,6 @@
 const userService = require('../services/userService');
 const { userRoles } = require('../utils/userRoles');
-const { areas, areaLabels } = require('../utils/areas');
+const { areas, areaLabels, normalizeArea } = require('../utils/areas');
 const { todayUtc } = require('../utils/scheduleRules');
 const { monthKeyOf, parseMonthKey, addMonths, monthName } = require('../utils/monthlyHours');
 const { userError } = require('../utils/userError');
@@ -29,6 +29,7 @@ async function listEmployees(req, res, next) {
         return res.render('employees/list', {
             employees,
             areaLabels,
+            normalizeArea,
             monthMinutes,
             hourLimit,
             month: {
@@ -77,35 +78,45 @@ async function createEmployee(req, res, next) {
 }
 
 // -----------------------------------------------------
-// Kompetencer-panel (HTMX → #overlay)
-async function showSkillsForm(req, res, next) {
+// Rediger-panel: områder og kompetencer (HTMX → #overlay)
+async function showEditForm(req, res, next) {
     try {
-        const { employee, skills } = await userService.getSkillsForm(req.params.id, req.session.user.role);
+        const { employee, skills } = await userService.getEditForm(req.params.id, req.session.user.role);
 
-        return res.render('employees/_skillsDrawer', { employee, skills });
+        return res.render('employees/_editDrawer', {
+            employee,
+            skills,
+            selectedAreas: [...new Set((employee.employment?.areas ?? []).map(normalizeArea))],
+            areas: Object.values(areas),
+            areaLabels,
+        });
     } catch (error) {
         next(error);
     }
 }
 
 // -----------------------------------------------------
-// Gem kompetencer (HTMX → #content)
-async function updateSkills(req, res, next) {
+// Gem områder og kompetencer (HTMX → #content)
+async function updateEmployment(req, res, next) {
     try {
-        await userService.setSkills(req.params.id, req.body.skills, req.session.user.role);
+        await userService.updateEmployment(
+            req.params.id,
+            req.body.employment || {},
+            req.session.user.role,
+            req.body.skills
+        );
 
-        res.set('HX-Trigger', JSON.stringify({ toast: 'Kompetencer gemt.' }));
+        res.set('HX-Trigger', JSON.stringify({ toast: 'Medarbejder opdateret.' }));
         return listEmployees(req, res, next);
     } catch (error) {
         next(error);
     }
 }
 
-
 module.exports = {
     listEmployees,
     showCreateForm,
     createEmployee,
-    showSkillsForm,
-    updateSkills
+    showEditForm,
+    updateEmployment
 };

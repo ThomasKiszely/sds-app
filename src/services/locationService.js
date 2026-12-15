@@ -1,6 +1,14 @@
 const locationRepo = require("../data/locationRepo");
 const customerRepo = require("../data/customerRepo");
 const { ensureExists } = require("../utils/userError");
+const { parseAddress } = require("../utils/addressUtil");
+
+// Postnummeret udledes altid af adressen, så det ikke kan sættes uafhængigt af den.
+// En adresse uden postnummer rydder et gammelt postnummer.
+function setPostalCodeFromAddress(data) {
+    delete data.postalCode;
+    if (data.address !== undefined) data.postalCode = parseAddress(data.address).zip || null;
+}
 
 async function createLocation(customerId, data) {
     // Tjek at kunden findes
@@ -10,6 +18,7 @@ async function createLocation(customerId, data) {
     // Trim
     data.name = data.name.trim();
     data.address = data.address.trim();
+    setPostalCodeFromAddress(data);
 
     if (data.contactPerson) {
         data.contactPerson.name = data.contactPerson.name?.trim();
@@ -41,6 +50,7 @@ async function updateLocation(id, data) {
     // Trim
     if (data.name) data.name = data.name.trim();
     if (data.address) data.address = data.address.trim();
+    setPostalCodeFromAddress(data);
 
     if (data.contactPerson) {
         if (data.contactPerson.name) data.contactPerson.name = data.contactPerson.name.trim();

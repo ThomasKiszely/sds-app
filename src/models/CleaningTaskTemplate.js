@@ -16,6 +16,9 @@ const cleaningTaskTemplateSchema = new mongoose.Schema({
     // Hvilke lokaletyper opgaven hører til (kan være flere)
     roomTypes: [{ type: mongoose.Schema.Types.ObjectId, ref: "RoomType" }],
 
+    // Kompetencer en medarbejder skal have for at tage opgaven
+    skills: [{ type: mongoose.Schema.Types.ObjectId, ref: "Skill" }],
+
     // Tid pr. enhed (minutter)
     durationPerUnit: { type: Number, default: 0 },
 

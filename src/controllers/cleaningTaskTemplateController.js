@@ -3,6 +3,7 @@ const { categoryTypes, categoryLabels } = require('../utils/categoryEnum');
 const { units, unitsLabels } = require('../utils/unitEnum');
 const { frequencies, frequencyLabels } = require('../utils/frequencyEnum');
 const roomTypeService = require('../services/roomTypeService');
+const skillService = require('../services/skillService');
 const {isObjectId} = require("../utils/isObjectId");
 
 // Opret template (master-opgave)
@@ -49,9 +50,11 @@ async function findCleaningTaskTemplateById(req, res, next) {
     try {
         const template = await cleaningTaskTemplateService.findTemplateById(req.params.id);
         const roomTypes = await roomTypeService.listRoomTypes();
+        const skills = await skillService.getAllSkills();
         return res.render('cleaningTaskTemplates/edit', {
             template,
             roomTypes,
+            skills,
             categoryTypes,
             categoryLabels,
             units,
@@ -88,10 +91,12 @@ async function editCleaningTaskTemplate(req, res, next) {
     try {
         const template = await cleaningTaskTemplateService.findTemplateById(req.params.id);
         const roomTypes = await roomTypeService.listRoomTypes();
+        const skills = await skillService.getAllSkills();
 
         return res.render('cleaningTaskTemplates/edit', {
             template,
             roomTypes,
+            skills,
             categoryTypes,
             categoryLabels,
             units,
@@ -181,9 +186,11 @@ async function showCreateForm(req, res, next) {
             category: req.query.category || null
         };
         const roomTypes = await roomTypeService.listRoomTypes();
+        const skills = await skillService.getAllSkills();
         return res.render("cleaningTaskTemplates/create", {
             template: emptyTemplate,
             roomTypes,
+            skills,
             category: emptyTemplate.category,
             categoryTypes,
             categoryLabels,

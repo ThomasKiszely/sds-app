@@ -84,13 +84,13 @@ const finishVisit = {
 };
 
 const employees = [
-    { name: 'Anna Holm', area: 'Roskilde', hours: '06:00–14:00', week: [24, 37], drive: '2:10 t', today: 'På arbejde', tone: 'ok' },
-    { name: 'Mikkel Berg', area: 'Køge', hours: '06:00–17:00', week: [22.5, 37], drive: '1:45 t', today: 'På arbejde', tone: 'ok' },
-    { name: 'Fatima Al-Sayed', area: 'Roskilde', hours: '07:00–19:00', week: [21, 30], drive: '2:30 t', today: 'Syg', tone: 'warn' },
-    { name: 'Jonas Lund', area: 'Roskilde', hours: '07:00–19:00', week: [14, 25], drive: '1:20 t', today: 'På arbejde', tone: 'ok' },
-    { name: 'Katarzyna Nowak', area: 'Køge', hours: '06:00–14:00', week: [26, 37], drive: '2:05 t', today: 'På arbejde', tone: 'ok' },
+    { name: 'Anna Holm', area: 'Østsjælland', hours: '06:00–14:00', week: [24, 37], drive: '2:10 t', today: 'På arbejde', tone: 'ok' },
+    { name: 'Mikkel Berg', area: 'Østsjælland', hours: '06:00–17:00', week: [22.5, 37], drive: '1:45 t', today: 'På arbejde', tone: 'ok' },
+    { name: 'Fatima Al-Sayed', area: 'Østsjælland', hours: '07:00–19:00', week: [21, 30], drive: '2:30 t', today: 'Syg', tone: 'warn' },
+    { name: 'Jonas Lund', area: 'Østsjælland', hours: '07:00–19:00', week: [14, 25], drive: '1:20 t', today: 'På arbejde', tone: 'ok' },
+    { name: 'Katarzyna Nowak', area: 'Østsjælland', hours: '06:00–14:00', week: [26, 37], drive: '2:05 t', today: 'På arbejde', tone: 'ok' },
     { name: 'Peter Friis', area: 'Ringsted', hours: '08:00–16:00', week: [9, 20], drive: '0:50 t', today: 'På arbejde', tone: 'ok' },
-    { name: 'Sofie Dam', area: 'Køge', hours: '07:00–15:00', week: [0, 30], drive: '0:00 t', today: 'Ferie til 8/11', tone: 'off' },
+    { name: 'Sofie Dam', area: 'Østsjælland', hours: '07:00–15:00', week: [0, 30], drive: '0:00 t', today: 'Ferie til 8/11', tone: 'off' },
 ];
 
 const planning = {

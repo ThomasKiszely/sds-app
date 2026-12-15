@@ -5,6 +5,7 @@
 const { weekDayLabels } = require('./weekDays');
 const { addDays, toIsoDate } = require('./scheduleRules');
 const { monthKeyOf, monthName } = require('./monthlyHours');
+const { areaLabels, normalizeArea } = require('./areas');
 
 const DAYS_IN_WEEK = 7;
 const DEFAULT_DAY_START = '07:00';
@@ -90,6 +91,42 @@ function conflictFor(task, sameDay) {
     return overlapWarnings(task, sameDay)[0] ?? null;
 }
 
+function startsAfter(employee, date) {
+    const startDate = employee.employment?.startDate;
+    return Boolean(startDate) && toIsoDate(new Date(startDate)) > toIsoDate(date);
+}
+
+function notStartedWarning(employee) {
+    return `Starter først ${toIsoDate(new Date(employee.employment.startDate))}`;
+}
+
+// ------------ Område og kompetencer ------------
+
+function isOutsideArea(employee, visit) {
+    return Boolean(visit.area) && !(employee.employment?.areas ?? []).map(normalizeArea).includes(visit.area);
+}
+
+function outsideAreaWarning(visit) {
+    return `Uden for område (${areaLabels[visit.area]})`;
+}
+
+function hasSkill(employee, skill) {
+    return (employee.skillIds ?? []).includes(skill.id);
+}
+
+// Det er nok, at én af de tildelte har kompetencen
+function missingSkillsOf(visit, assigned) {
+    return (visit.requiredSkills ?? []).filter(skill => !assigned.some(e => hasSkill(e, skill)));
+}
+
+function skillNames(skills) {
+    return skills.map(s => s.name).join(', ');
+}
+
+function missingSkillWarning(skills) {
+    return `Mangler kompetence: ${skillNames(skills)}`;
+}
+
 function travelMinutesForDay(tasks) {
     const ordered = [...tasks].sort((a, b) => (a.startTime || '').localeCompare(b.startTime || ''));
     let travel = 0;
@@ -157,8 +194,9 @@ function axisFor(cards) {
 
 /**
  * @param weekStart  Mandag (midnat UTC)
- * @param employees  [{ id, fullName }]
- * @param tasks      Ugens besøg: [{ id, date, startTime, endTime, expectedMinutes, employeeIds: [string], locationId, customerName, locationName }]
+ * @param employees  [{ id, fullName, employment, skillIds: [string], knownCustomerIds: [string] }]
+ * @param tasks      Ugens besøg: [{ id, date, startTime, endTime, expectedMinutes, employeeIds: [string], locationId,
+ *                   customerId, customerName, locationName, area, requiredSkills: [{ id, name }] }]
  * @param monthTasks Alle besøg i de måneder, ugen rører: [{ date, expectedMinutes, employeeIds: [string] }]
  * @param hourLimit  Timer pr. måned, før en medarbejder vises med rødt
  */
@@ -196,10 +234,13 @@ function buildBoard({ weekStart, employees, tasks, monthTasks, hourLimit }) {
         };
     });
 
-    function warningsOnVisit(employeeId, visit) {
+    function warningsOnVisit(employee, visit) {
         const key = monthKeyOf(visit.date);
-        const overLimit = minutesInMonth(employeeId, key) > limitMinutes ? [overLimitText(key)] : [];
-        return [...overlapWarnings(visit, sameDayFor(employeeId, visit)), ...overLimit];
+        return [
+            ...overlapWarnings(visit, sameDayFor(employee.id, visit)),
+            ...(minutesInMonth(employee.id, key) > limitMinutes ? [overLimitText(key)] : []),
+            ...(isOutsideArea(employee, visit) ? [outsideAreaWarning(visit)] : []),
+        ];
     }
 
     function hourWarningFor(employee, visit) {
@@ -209,33 +250,88 @@ function buildBoard({ weekStart, employees, tasks, monthTasks, hourLimit }) {
         return `${employee.fullName} kommer op på ${hoursText(after)} t i ${monthName(key)}. Grænsen er ${hourLimit} t`;
     }
 
+    // Uden tidspunkt får besøget samme forslag til tidspunkt som assignEmployee, så tavlen og godkendelsen er enige
+    function conflictIfAdded(employee, visit) {
+        const sameDay = sameDayFor(employee.id, visit);
+        const time = visit.startTime ? null : suggestTime({ task: visit, sameDay });
+        return conflictFor({ ...visit, ...time }, sameDay);
+    }
+
+    function problemsIfAdded(employee, visit, missingSkills, conflict, hourWarning) {
+        const lackingSkills = missingSkills.filter(skill => !hasSkill(employee, skill));
+        return [
+            ...(startsAfter(employee, visit.date) ? [notStartedWarning(employee)] : []),
+            ...(conflict ? [conflict] : []),
+            ...(hourWarning ? [hourWarning] : []),
+            ...(isOutsideArea(employee, visit) ? [outsideAreaWarning(visit)] : []),
+            ...(lackingSkills.length > 0 ? [missingSkillWarning(lackingSkills)] : []),
+        ];
+    }
+
+    function reasonToSuggest(visit, knowsCustomer, missingSkills) {
+        return [
+            'Ledig',
+            visit.area && areaLabels[visit.area],
+            knowsCustomer && 'kender kunden',
+            missingSkills.length > 0 && `har ${skillNames(missingSkills)}`,
+        ].filter(Boolean).join(', ');
+    }
+
+    function choiceFor(employee, visit, missingSkills) {
+        const month = minutesInMonth(employee.id, monthKeyOf(visit.date));
+        const conflict = conflictIfAdded(employee, visit);
+        const hourWarning = hourWarningFor(employee, visit);
+        const problems = problemsIfAdded(employee, visit, missingSkills, conflict, hourWarning);
+        const knowsCustomer = (employee.knownCustomerIds ?? []).includes(visit.customerId);
+        const eligible = problems.length === 0;
+        return {
+            id: employee.id,
+            fullName: employee.fullName,
+            monthMinutes: month,
+            monthLabel: monthName(monthKeyOf(visit.date)),
+            isOver: month > limitMinutes,
+            hourWarning,
+            knowsCustomer,
+            conflict,
+            startsLater: startsAfter(employee, visit.date),
+            eligible,
+            reason: eligible ? reasonToSuggest(visit, knowsCustomer, missingSkills) : problems.join(' · '),
+            matchedSkills: eligible ? missingSkills.map(s => s.name) : [],
+        };
+    }
+
     function toCard(visit) {
         const window = windowOf(visit);
-        const employeesOnVisit = visit.employeeIds.map(id => ({
-            id,
-            fullName: byId.get(id).fullName,
-            warnings: warningsOnVisit(id, visit),
+        const assigned = visit.employeeIds.map(id => byId.get(id));
+        const missingSkills = missingSkillsOf(visit, assigned);
+        const employeesOnVisit = assigned.map(employee => ({
+            id: employee.id,
+            fullName: employee.fullName,
+            warnings: warningsOnVisit(employee, visit),
         }));
+        const warnings = assigned.length > 0 && missingSkills.length > 0 ? [missingSkillWarning(missingSkills)] : [];
 
-        const others = employees.filter(e => !visit.employeeIds.includes(e.id));
-        const conflicts = {};
-        const hourWarnings = {};
-        for (const e of others) {
-            const conflict = conflictFor(visit, sameDayFor(e.id, visit));
-            if (conflict) conflicts[e.id] = conflict;
-            const hourWarning = hourWarningFor(e, visit);
-            if (hourWarning) hourWarnings[e.id] = hourWarning;
-        }
+        const choices = employees
+            .filter(e => !visit.employeeIds.includes(e.id))
+            .map(e => choiceFor(e, visit, missingSkills))
+            .sort(byBestMatch);
+        const conflicts = Object.fromEntries(choices.filter(c => c.conflict).map(c => [c.id, c.conflict]));
+        const hourWarnings = Object.fromEntries(choices.filter(c => c.hourWarning).map(c => [c.id, c.hourWarning]));
 
         let status = 'ok';
         if (employeesOnVisit.length === 0) status = 'unstaffed';
-        else if (employeesOnVisit.some(e => e.warnings.length > 0)) status = 'warn';
+        else if (warnings.length > 0 || employeesOnVisit.some(e => e.warnings.length > 0)) status = 'warn';
 
-        return {
+        const card = {
             id: visit.id,
             date: toIsoDate(visit.date),
             customerName: visit.customerName,
             locationName: visit.locationName,
+            areaLabel: visit.area ? areaLabels[visit.area] : null,
+            requiredSkills: visit.requiredSkills ?? [],
+            missingSkills,
+            warnings,
+            needsStaff: assigned.length === 0 || missingSkills.length > 0,
             startTime: window ? toTime(window.start) : null,
             endTime: window ? toTime(window.end) : null,
             expectedMinutes: visit.expectedMinutes || 0,
@@ -243,8 +339,13 @@ function buildBoard({ weekStart, employees, tasks, monthTasks, hourLimit }) {
             employees: employeesOnVisit,
             conflicts,
             hourWarnings,
-            availableEmployeeIds: others.filter(e => !conflicts[e.id] && !hourWarnings[e.id]).map(e => e.id),
+            availableEmployeeIds: choices
+                .filter(c => !c.conflict && !c.hourWarning && !c.startsLater)
+                .map(c => c.id),
+            choices,
         };
+        card.suggestedName = proposalOf(card)?.fullName ?? null;
+        return card;
     }
 
     const days = dates.map(date => {
@@ -272,40 +373,61 @@ function buildBoard({ weekStart, employees, tasks, monthTasks, hourLimit }) {
     };
 }
 
-function warningsFor(board, taskId, employeeId) {
-    const card = board.days.flatMap(d => d.visits).find(v => v.id === taskId);
-    return card?.employees.find(e => e.id === employeeId)?.warnings ?? [];
+function cardOf(board, taskId) {
+    return board.days.flatMap(d => d.visits).find(v => v.id === taskId) ?? null;
 }
 
-// Ledige først, så dem med færrest timer i besøgets måned. Optagede står nederst med grunden.
-function suggestionsFor(board, taskId) {
-    const card = board.days.flatMap(d => d.visits).find(v => v.id === taskId);
-    if (!card) return [];
-    const onVisit = new Set(card.employees.map(e => e.id));
-    const available = new Set(card.availableEmployeeIds);
-    const monthKey = card.date.slice(0, 7);
+function warningsFor(board, taskId, employeeId) {
+    const card = cardOf(board, taskId);
+    const onVisit = card?.employees.find(e => e.id === employeeId);
+    return [...(onVisit ? onVisit.warnings : []), ...(card ? card.warnings : [])];
+}
 
-    const suggestions = board.staff
-        .filter(s => !onVisit.has(s.id))
-        .map(s => {
-            const month = s.months.find(m => m.key === monthKey);
-            return {
-                id: s.id,
-                fullName: s.fullName,
-                monthMinutes: month.minutes,
-                monthLabel: month.label,
-                isOver: month.isOver,
-                hourWarning: card.hourWarnings[s.id] ?? null,
-                conflict: card.conflicts[s.id] ?? null,
-                available: available.has(s.id),
-            };
-        })
-        .sort((a, b) => Number(Boolean(a.conflict)) - Number(Boolean(b.conflict))
-            || Number(b.available) - Number(a.available)
-            || a.monthMinutes - b.monthMinutes
-            || a.fullName.localeCompare(b.fullName, 'da'));
-    if (suggestions[0]?.available) suggestions[0].bestMatch = true;
-    return suggestions;
+// ------------ Forslag til medarbejder ------------
+
+// Ledige først. Blandt dem: kender kunden, så færrest timer i måneden, så navn.
+// Optagede står nederst, så planlæggeren kan se, hvorfor de ikke kan.
+function byBestMatch(a, b) {
+    return Number(b.eligible) - Number(a.eligible)
+        || Number(Boolean(a.conflict)) - Number(Boolean(b.conflict))
+        || Number(b.knowsCustomer) - Number(a.knowsCustomer)
+        || a.monthMinutes - b.monthMinutes
+        || a.fullName.localeCompare(b.fullName, 'da');
+}
+
+function eligibleChoices(card, rejectedIds = []) {
+    return card.choices.filter(c => c.eligible && !rejectedIds.includes(c.id));
+}
+
+// Kun når besøget mangler bemanding eller kompetence
+function proposalOf(card, rejectedIds = []) {
+    return card.needsStaff ? eligibleChoices(card, rejectedIds)[0] ?? null : null;
+}
+
+function noProposalText(card) {
+    if (eligibleChoices(card).length > 0) return 'Du har afvist alle forslag.';
+    const where = card.areaLabel ? ` i ${card.areaLabel}` : '';
+    const withSkills = card.missingSkills.length > 0 ? ` med ${skillNames(card.missingSkills)}` : '';
+    return `Ingen ledig medarbejder${where}${withSkills}.`;
+}
+
+/**
+ * rejectedIds er dem, planlæggeren har afvist; så vises den næstbedste.
+ * Intet gemmes, før planlæggeren godkender.
+ */
+function suggestionsFor(board, taskId, rejectedIds = []) {
+    const card = cardOf(board, taskId);
+    if (!card) return null;
+    const rejected = rejectedIds.filter(id => card.choices.some(c => c.id === id));
+    const proposal = proposalOf(card, rejected);
+    return {
+        proposal,
+        otherCount: proposal ? eligibleChoices(card, rejected).length - 1 : 0,
+        noProposalText: card.needsStaff && !proposal ? noProposalText(card) : null,
+        rejectedIds: rejected,
+        // "Vælg selv": alle andre, også fra andre områder, uden kompetencen og over timegrænsen
+        choices: card.choices.filter(c => c !== proposal),
+    };
 }
 
 module.exports = {

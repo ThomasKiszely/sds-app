@@ -1,4 +1,6 @@
 const User = require('../models/User');
+// Registrerer Skill-modellen, så populate('skills') virker uanset import-rækkefølge
+require('../models/Skill');
 const { userRoles } = require('../utils/userRoles');
 
 async function findByName(userName) {
@@ -52,17 +54,17 @@ async function updateUser(id, changes) {
     );
 }
 
-async function findPlannableEmployees() {
-    return User.find({ active: true, role: userRoles.cleaner }, { fullName: 1 })
-        .sort({ fullName: 1 }).lean();
-}
-
-async function setSkills(id, skillIds) {
+async function updateEmployment(id, update) {
     return User.findByIdAndUpdate(
         id,
-        { skills: skillIds },
+        update,
         { returnDocument: 'after', runValidators: true }
     );
+}
+
+async function findPlannableEmployees() {
+    return User.find({ active: true, role: userRoles.cleaner }, { fullName: 1, employment: 1, skills: 1 })
+        .sort({ fullName: 1 }).lean();
 }
 
 // Hvor mange medarbejdere har kompetencen (vises, før den slettes)
@@ -90,8 +92,8 @@ module.exports = {
     updatePassword,
     updateUser,
     deleteUser,
+    updateEmployment,
     findPlannableEmployees,
-    setSkills,
     countWithSkill,
     removeSkillFromAll
 };

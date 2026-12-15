@@ -262,26 +262,50 @@ async function getEmployeeForEdit(id, actorRole) {
     }
     return user;
 }
-// Medarbejderen og alle kompetencer til Kompetencer-panelet
-async function getSkillsForm(id, actorRole) {
+// Medarbejderen til Rediger-panelet. Kun rengøringsmedarbejdere kan have kompetencer.
+async function getEditForm(id, actorRole) {
     const employee = await getEmployeeForEdit(id, actorRole);
-    const skills = await skillRepo.findAll();
+    const skills = employee.role === userRoles.cleaner ? await skillRepo.findAll() : [];
     return { employee, skills };
 }
 
-
-// Gem medarbejderens kompetencer. Alle skal findes, ellers gemmes intet
-async function setSkills(id, skillIds, actorRole) {
-    await getEmployeeForEdit(id, actorRole);
-
+// Hver kompetence én gang. Alle skal findes, ellers gemmes intet.
+async function ensureSkillsExist(skillIds) {
     const unique = [...new Set(skillIds.map(String))];
     const found = await skillRepo.countByIds(unique);
     if (found !== unique.length) {
         throw userError('En eller flere kompetencer findes ikke længere. Luk panelet og prøv igen.');
     }
-
-    return userRepo.setSkills(id, unique);
+    return unique;
 }
+
+// Startdatoen bevares. Kompetencer gemmes kun på rengøringsmedarbejdere og kun når formularen sender dem.
+async function updateEmployment(id, { areas }, actorRole, skillIds) {
+    const employee = await getEmployeeForEdit(id, actorRole);
+
+    // Hele employment-objektet skrives på én gang. Dotted paths fejler i MongoDB
+    // når employment er null, så vi bygger objektet fra bunden.
+    const nextEmployment = {};
+    if (employee.employment?.startDate) nextEmployment.startDate = employee.employment.startDate;
+    if (areas !== undefined) nextEmployment.areas = areas;
+
+    const set = {};
+    const unset = {};
+
+    if (Object.keys(nextEmployment).length > 0) set.employment = nextEmployment;
+    else unset.employment = 1;
+
+    if (skillIds !== undefined && employee.role === userRoles.cleaner) {
+        set.skills = await ensureSkillsExist(skillIds);
+    }
+
+    const update = {};
+    if (Object.keys(set).length > 0) update['$set'] = set;
+    if (Object.keys(unset).length > 0) update['$unset'] = unset;
+
+    return userRepo.updateEmployment(id, update);
+}
+
 
 async function login(userName, password) {
     // 1. Find bruger
@@ -341,7 +365,7 @@ module.exports = {
     login,
     getEmployeeForEdit,
     getEmployeeOverview,
-    setSkills,
-    getSkillsForm,
+    getEditForm,
+    updateEmployment,
     deleteUser
 };

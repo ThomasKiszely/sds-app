@@ -13,7 +13,8 @@ module.exports = function validateCleaningTaskTemplate(req, res, next) {
         frequency,
         unit,
         pricePerUnit,
-        roomTypes
+        roomTypes,
+        skills
     } = req.body;
 
     // Required i modellen
@@ -58,6 +59,14 @@ module.exports = function validateCleaningTaskTemplate(req, res, next) {
             errors.push("Ugyldig lokaletype");
         }
         req.body.roomTypes = ids;
+    }
+
+    if (skills !== undefined) {
+        const ids = [].concat(skills).filter(id => id !== "");
+        if (ids.some(id => !isObjectId(id))) {
+            errors.push("Ugyldig kompetence");
+        }
+        req.body.skills = ids;
     }
 
     if (errors.length > 0) {
