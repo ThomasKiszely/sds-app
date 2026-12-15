@@ -3,18 +3,17 @@ version: 2
 # Alle opdateringer (npm og GitHub Actions, også større versioner) kommer i én samlet PR om ugen
 multi-ecosystem-groups:
   alle-opdateringer:
+    target-branch: develop
     schedule:
       interval: weekly
 
 updates:
   - package-ecosystem: npm
     directory: /
-    target-branch: develop
     patterns: ["*"]
     multi-ecosystem-group: alle-opdateringer
 
   - package-ecosystem: github-actions
     directory: /
-    target-branch: develop
     patterns: ["*"]
     multi-ecosystem-group: alle-opdateringer
