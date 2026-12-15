@@ -124,7 +124,7 @@ async function changePassword(req, res, next) {
         return res.redirect('/');
 
     } catch (error) {
-        if (req.headers.referer.includes('/change-password')) {
+        if (req.session.user.mustChangePassword) {
             return res.status(400).render('changePassword', {
                 user: req.session.user,
                 error: error.message
