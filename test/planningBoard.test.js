@@ -8,15 +8,15 @@ const scheduledTaskRepo = require('../src/data/scheduledTaskRepo');
 const userRepo = require('../src/data/userRepo');
 const fixedVisitRepo = require('../src/data/fixedVisitRepo');
 const cleaningTaskRepo = require('../src/data/cleaningTaskRepo');
+const systemSettingsRepo = require('../src/data/systemSettingsRepo');
 const ScheduledTask = require('../src/models/ScheduledTask');
 
 const d = parseIsoDate;
 const monday = d('2026-12-07');
 const TRAVEL = TRAVEL_MINUTES_BETWEEN_LOCATIONS;
 
-const workWeek = (from, to) => ['mon', 'tue', 'thu'].map(day => ({ day, from, to }));
-const anna = { id: 'e1', fullName: 'Anna Holm', employment: { hoursPerWeek: 10, workHours: workWeek('08:00', '16:00') } };
-const bo = { id: 'e2', fullName: 'Bo Berg', employment: { hoursPerWeek: 37, workHours: workWeek('08:00', '16:00') } };
+const anna = { id: 'e1', fullName: 'Anna Holm' };
+const bo = { id: 'e2', fullName: 'Bo Berg' };
 
 const task = (over = {}) => ({
     id: 't1',
@@ -31,7 +31,11 @@ const task = (over = {}) => ({
     ...over,
 });
 
-const board = (tasks, employees = [anna, bo]) => buildBoard({ weekStart: monday, employees, tasks });
+// monthTasks: månedens øvrige besøg. Ugens besøg tæller altid med.
+const board = (tasks, employees = [anna, bo], { monthTasks = [], hourLimit = 180, weekStart = monday } = {}) =>
+    buildBoard({ weekStart, employees, tasks, monthTasks: [...tasks, ...monthTasks], hourLimit });
+// Et besøg tidligere i måneden på hours timer
+const earlier = (employeeIds, hours, date = d('2026-12-01')) => ({ date, expectedMinutes: hours * 60, employeeIds });
 const visit = (b, id = 't1') => b.days.flatMap(day => day.visits).find(v => v.id === id);
 const member = (b, id = 'e1') => b.staff.find(s => s.id === id);
 
@@ -60,14 +64,14 @@ describe('buildBoard', () => {
 
     it('giver hver medarbejder hele tidsrummet, når to er på samme besøg', () => {
         const b = board([task({ employeeIds: ['e1', 'e2'], startTime: '09:00', endTime: '11:00' })]);
-        expect(member(b, 'e1').plannedMinutes).toBe(120);
-        expect(member(b, 'e2').plannedMinutes).toBe(120);
+        expect(member(b, 'e1').weekMinutes).toBe(120);
+        expect(member(b, 'e2').weekMinutes).toBe(120);
     });
 
     it('giver hver medarbejder hele den forventede tid, også uden tidspunkt', () => {
         const b = board([task({ employeeIds: ['e1', 'e2'] })]);
-        expect(member(b, 'e1').plannedMinutes).toBe(120);
-        expect(member(b, 'e2').plannedMinutes).toBe(120);
+        expect(member(b, 'e1').weekMinutes).toBe(120);
+        expect(member(b, 'e2').weekMinutes).toBe(120);
     });
 
     it('lader besøget vare opgavernes tid, uanset den gemte sluttid', () => {
@@ -81,16 +85,6 @@ describe('buildBoard', () => {
             task({ id: 't2', employeeIds: ['e1'], startTime: '14:00', endTime: '15:00', locationId: 'l2' }),
         ]);
         expect(member(b).travelMinutes).toBe(TRAVEL);
-    });
-
-    it('advarer når besøget ligger uden for arbejdstiden', () => {
-        const b = board([task({ employeeIds: ['e1'], startTime: '15:00', endTime: '17:00' })]);
-        expect(visit(b).employees[0].warnings).toEqual(['Uden for arbejdstid 08:00–16:00']);
-    });
-
-    it('advarer når medarbejderen ikke arbejder den dag', () => {
-        const b = board([task({ date: d('2026-12-09'), employeeIds: ['e1'] })]);
-        expect(visit(b).employees[0].warnings).toEqual(['Arbejder ikke ons']);
     });
 
     it('advarer når to besøg overlapper for samme medarbejder', () => {
@@ -109,26 +103,45 @@ describe('buildBoard', () => {
         expect(visit(b, 't1').employees[0].warnings).toEqual([]);
     });
 
-    it('advarer når medarbejderen får flere timer end kontrakten', () => {
-        const b = board([
-            task({ id: 't1', employeeIds: ['e1'], startTime: '08:00', expectedMinutes: 360 }),
-            task({ id: 't2', date: d('2026-12-08'), employeeIds: ['e1'], startTime: '08:00', expectedMinutes: 360 }),
-        ]);
-        expect(member(b).warnings).toEqual(['Flere timer end kontrakten']);
+    it('lægger timerne sammen for hele måneden, ikke kun ugen', () => {
+        const b = board([task({ employeeIds: ['e1'] })], [anna, bo], { monthTasks: [earlier(['e1'], 100)] });
+        expect(member(b).months).toEqual([{ key: '2026-12', label: 'december', minutes: 102 * 60, isOver: false }]);
+        expect(member(b).weekMinutes).toBe(120);
+    });
+
+    it('viser begge måneder, når ugen går over et månedsskifte', () => {
+        const b = board([], [anna], { weekStart: d('2026-11-30'), monthTasks: [earlier(['e1'], 10, d('2026-11-02'))] });
+        expect(member(b).months.map(m => [m.label, m.minutes])).toEqual([['november', 600], ['december', 0]]);
+    });
+
+    it('markerer medarbejderen, når timerne i måneden er over grænsen', () => {
+        const b = board([task({ employeeIds: ['e1'] })], [anna, bo], { monthTasks: [earlier(['e1'], 179)] });
+        expect(member(b).months[0].isOver).toBe(true);
+        expect(member(b).warnings).toEqual(['Over 180 t i december']);
+        expect(visit(b).employees[0].warnings).toEqual(['Over 180 t i december']);
+    });
+
+    it('er ikke over grænsen ved præcis grænsen', () => {
+        const b = board([task({ employeeIds: ['e1'] })], [anna, bo], { monthTasks: [earlier(['e1'], 178)] });
+        expect(member(b).months[0].isOver).toBe(false);
+        expect(member(b).warnings).toEqual([]);
+    });
+
+    it('bruger den grænse, admin har sat', () => {
+        const b = board([task({ employeeIds: ['e1'] })], [anna, bo], { monthTasks: [earlier(['e1'], 174)], hourLimit: 175 });
+        expect(member(b).warnings).toEqual(['Over 175 t i december']);
     });
 
     it('viser hvem der kan tage besøget uden advarsler', () => {
-        const fri = { id: 'e3', fullName: 'Fri Fie', employment: { workHours: [{ day: 'wed', from: '08:00', to: '16:00' }] } };
-        const b = board([task({ startTime: '09:00', endTime: '11:00' })], [anna, bo, fri]);
+        const b = board([task({ startTime: '09:00', endTime: '11:00' })]);
         expect(visit(b).availableEmployeeIds).toEqual(['e1', 'e2']);
     });
 
-    it('regner ikke en medarbejder som ledig, når besøget ville give for mange timer', () => {
-        const b = board([
-            task({ id: 'fyldt', employeeIds: ['e1'], startTime: '08:00', expectedMinutes: 480, date: d('2026-12-08') }),
-            task({ id: 'ny', startTime: '09:00', expectedMinutes: 180 }),
-        ]);
-        expect(visit(b, 'ny').availableEmployeeIds).toEqual(['e2']);
+    it('advarer, men blokerer ikke, når besøget løfter medarbejderen over grænsen', () => {
+        const b = board([task({ startTime: '09:00' })], [anna, bo], { monthTasks: [earlier(['e1'], 179)] });
+        expect(visit(b).hourWarnings).toEqual({ e1: 'Anna Holm kommer op på 181 t i december. Grænsen er 180 t' });
+        expect(visit(b).conflicts).toEqual({});
+        expect(visit(b).availableEmployeeIds).toEqual(['e2']);
     });
 });
 
@@ -162,6 +175,7 @@ describe('tidsaksen', () => {
         const b = board([
             task({ id: 'tom' }),
             task({ id: 'konflikt', employeeIds: ['e1'], startTime: '15:00', endTime: '17:00' }),
+            task({ id: 'samtidig', employeeIds: ['e1'], startTime: '16:00', endTime: '18:00' }),
             task({ id: 'fin', employeeIds: ['e2'], startTime: '09:00', endTime: '10:00' }),
         ]);
         expect([visit(b, 'tom').status, visit(b, 'konflikt').status, visit(b, 'fin').status]).toEqual(['unstaffed', 'warn', 'ok']);
@@ -177,18 +191,22 @@ describe('konflikter og forslag', () => {
         expect(visit(b, 't2').conflicts).toEqual({ e2: 'Overlapper med Hallens Butik' });
     });
 
-    it('regner manglende arbejdstider som ukendt, ikke som en konflikt', () => {
-        const ukendt = { id: 'e3', fullName: 'Ukendt Uffe', employment: {} };
-        const b = board([task({ startTime: '09:00', endTime: '10:00' })], [anna, ukendt]);
-        expect(visit(b).conflicts).toEqual({});
+    it('foreslår ledige først, med færrest timer i måneden øverst, og optagede sidst', () => {
+        const cille = { id: 'e3', fullName: 'Cille Dam' };
+        const b = board([
+            task({ id: 't0', employeeIds: ['e3'], startTime: '08:00', endTime: '10:00', customerName: 'Hallens Butik' }),
+            task({ startTime: '09:00', endTime: '11:00' }),
+        ], [anna, bo, cille], { monthTasks: [earlier(['e1'], 40), earlier(['e2'], 20)] });
+        const { proposal, choices } = suggestionsFor(b, 't1');
+        expect(proposal).toMatchObject({ id: 'e2', monthMinutes: 20 * 60, monthLabel: 'december', hourWarning: null });
+        expect(choices.map(c => [c.id, c.conflict])).toEqual([['e1', null], ['e3', 'Overlapper med Hallens Butik']]);
     });
 
-    it('lister optagede sidst i "Vælg selv" med grunden', () => {
-        const fri = { id: 'e3', fullName: 'Fri Fie', employment: { hoursPerWeek: 37, workHours: [{ day: 'wed', from: '08:00', to: '16:00' }] } };
-        const b = board([task({ startTime: '09:00', endTime: '11:00' })], [anna, bo, fri]);
+    it('lister en over timegrænsen i "Vælg selv" med advarslen', () => {
+        const b = board([task({ startTime: '09:00' })], [anna, bo], { monthTasks: [earlier(['e1'], 179), earlier(['e2'], 100)] });
         const { proposal, choices } = suggestionsFor(b, 't1');
-        expect(proposal).toMatchObject({ id: 'e2', freeMinutes: 37 * 60 });
-        expect(choices.map(c => [c.id, c.conflict])).toEqual([['e1', null], ['e3', 'Arbejder ikke man']]);
+        expect(proposal).toMatchObject({ id: 'e2', monthMinutes: 100 * 60 });
+        expect(choices).toEqual([expect.objectContaining({ id: 'e1', eligible: false, isOver: false, hourWarning: expect.stringContaining('181 t') })]);
     });
 
     it('foreslår ikke dem, der allerede er på besøget', () => {
@@ -202,9 +220,10 @@ describe('forslag til medarbejder', () => {
     const inArea = (employee, ...areas) => ({ ...employee, employment: { ...employee.employment, areas } });
     const annaSj = inArea(anna, 'sydsjaelland');
     const boSj = inArea(bo, 'sydsjaelland');
-    const fieFyn = { id: 'e3', fullName: 'Fie Fyn', employment: { hoursPerWeek: 37, workHours: workWeek('08:00', '16:00'), areas: ['fyn'] } };
+    const fieFyn = { id: 'e3', fullName: 'Fie Fyn', employment: { areas: ['fyn'] } };
     const sjTask = (over = {}) => task({ startTime: '09:00', area: 'sydsjaelland', customerId: 'c1', ...over });
-    const suggest = (tasks, employees, rejected) => suggestionsFor(board(tasks, employees), 't1', rejected);
+    const suggest = (tasks, employees, rejected, monthTasks = []) =>
+        suggestionsFor(board(tasks, employees, { monthTasks }), 't1', rejected);
 
     it('foreslår kun medarbejdere fra bygningens område', () => {
         const { proposal, choices } = suggest([sjTask()], [fieFyn, annaSj]);
@@ -216,27 +235,24 @@ describe('forslag til medarbejder', () => {
         expect(suggest([sjTask({ area: null })], [fieFyn]).proposal.id).toBe('e3');
     });
 
-    it('foreslår ikke en medarbejder, der har fri eller er optaget på tidspunktet', () => {
+    it('foreslår ikke en medarbejder, der er optaget på tidspunktet', () => {
         const optaget = sjTask({ id: 't0', employeeIds: ['e2'], customerName: 'Hallens Butik' });
-        const fri = sjTask({ date: d('2026-12-09') });
         expect(suggest([optaget, sjTask()], [boSj]).noProposalText).toBe('Ingen ledig medarbejder i Sydsjælland.');
-        expect(suggest([fri], [boSj]).choices[0].reason).toBe('Arbejder ikke ons');
     });
 
-    it('foreslår ikke en medarbejder, der ville få flere timer end kontrakten', () => {
-        const fyldt = sjTask({ id: 't0', date: d('2026-12-08'), employeeIds: ['e1'], expectedMinutes: 480, startTime: '08:00' });
-        const { proposal, choices } = suggest([fyldt, sjTask({ expectedMinutes: 180 })], [annaSj, boSj]);
+    it('foreslår ikke en medarbejder, der ville komme over timegrænsen', () => {
+        const { proposal, choices } = suggest([sjTask()], [annaSj, boSj], [], [earlier(['e1'], 179)]);
         expect(proposal.id).toBe('e2');
-        expect(choices.find(c => c.id === 'e1').reason).toBe('Flere timer end kontrakten');
+        expect(choices.find(c => c.id === 'e1').reason).toBe('Anna Holm kommer op på 181 t i december. Grænsen er 180 t');
     });
 
-    it('foretrækker en medarbejder, der har været hos kunden før, frem for mest ledig tid', () => {
+    it('foretrækker en medarbejder, der har været hos kunden før, frem for færrest timer', () => {
         const annaKender = { ...annaSj, knownCustomerIds: ['c1'] };
-        expect(suggest([sjTask()], [annaKender, boSj]).proposal.id).toBe('e1');
+        expect(suggest([sjTask()], [annaKender, boSj], [], [earlier(['e1'], 20)]).proposal.id).toBe('e1');
     });
 
-    it('vælger mest ledig tid i ugen og derefter navnet', () => {
-        expect(suggest([sjTask()], [annaSj, boSj]).proposal.id).toBe('e2');
+    it('vælger færrest timer i måneden og derefter navnet', () => {
+        expect(suggest([sjTask()], [annaSj, boSj], [], [earlier(['e1'], 10)]).proposal.id).toBe('e2');
         const lige = { ...boSj, id: 'e4', fullName: 'Asger Andersen' };
         expect(suggest([sjTask()], [boSj, lige]).proposal.fullName).toBe('Asger Andersen');
     });
@@ -282,7 +298,7 @@ describe('forslag til medarbejder', () => {
     });
 
     it('viser forslaget på kortet for et ubemandet besøg', () => {
-        expect(visit(board([sjTask()], [annaSj, boSj])).suggestedName).toBe('Bo Berg');
+        expect(visit(board([sjTask()], [annaSj, boSj])).suggestedName).toBe('Anna Holm');
         expect(visit(board([sjTask()], [fieFyn])).suggestedName).toBeNull();
     });
 
@@ -304,17 +320,7 @@ describe('forslag til medarbejder', () => {
         expect(suggest([sjTask()], [annaNaestved]).proposal.id).toBe('e1');
     });
 
-    it('foreslår ikke et besøg uden tidspunkt, når det foreslåede tidspunkt går ud over vagten', () => {
-        const formiddag = sjTask({ id: 't0', startTime: '08:00', expectedMinutes: 360, employeeIds: ['e2'], locationId: 'l2', customerName: 'Hallens Butik' });
-        const b = board([formiddag, sjTask({ startTime: null, expectedMinutes: 120 })], [boSj]);
-        const { proposal, choices } = suggestionsFor(b, 't1');
-        expect(proposal).toBeNull();
-        expect(choices[0]).toMatchObject({ id: 'e2', eligible: false, reason: 'Uden for arbejdstid 08:00–16:00' });
-        expect(visit(b).availableEmployeeIds).toEqual([]);
-        expect(visit(b).conflicts).toEqual({ e2: 'Uden for arbejdstid 08:00–16:00' });
-    });
-
-    it('foreslår et besøg uden tidspunkt, når det foreslåede tidspunkt kan være i vagten', () => {
+    it('foreslår et besøg uden tidspunkt efter medarbejderens andre besøg den dag', () => {
         const formiddag = sjTask({ id: 't0', startTime: '08:00', expectedMinutes: 120, employeeIds: ['e2'], locationId: 'l2', customerName: 'Hallens Butik' });
         const b = board([formiddag, sjTask({ startTime: null, expectedMinutes: 120 })], [boSj]);
         expect(suggestionsFor(b, 't1').proposal.id).toBe('e2');
@@ -339,7 +345,7 @@ describe('kompetencer på besøget', () => {
     const cleaning = { id: 's1', name: 'Hovedrengøring' };
     const windows = { id: 's2', name: 'Vinduer' };
     const withSkills = (employee, ...skills) => ({ ...employee, skillIds: skills.map(s => s.id) });
-    const cleo = { id: 'e3', fullName: 'Cleo Clausen', employment: { hoursPerWeek: 37, workHours: workWeek('08:00', '16:00') } };
+    const cleo = { id: 'e3', fullName: 'Cleo Clausen' };
     const skillTask = (requiredSkills, over = {}) => task({ startTime: '09:00', requiredSkills, ...over });
     const inAreaOstsjaelland = (employee) => ({ ...employee, employment: { ...employee.employment, areas: ['ostsjaelland'] } });
 
@@ -350,10 +356,10 @@ describe('kompetencer på besøget', () => {
         expect(choices[0]).toMatchObject({ id: 'e2', eligible: false, reason: 'Mangler kompetence: Hovedrengøring' });
     });
 
-    it('viser dagens vagt og de matchede kompetencer på forslaget', () => {
+    it('viser de matchede kompetencer på forslaget', () => {
         const b = board([skillTask([cleaning])], [withSkills(anna, cleaning), bo]);
         const { proposal } = suggestionsFor(b, 't1');
-        expect(proposal).toMatchObject({ id: 'e1', workWindow: '08:00–16:00', matchedSkills: ['Hovedrengøring'] });
+        expect(proposal).toMatchObject({ id: 'e1', matchedSkills: ['Hovedrengøring'] });
     });
 
     it('giver intet forslag, når ingen har kompetencen', () => {
@@ -389,29 +395,32 @@ describe('kompetencer på besøget', () => {
 });
 
 describe('suggestTime', () => {
-    it('starter når arbejdsdagen starter og varer den forventede tid', () => {
-        expect(suggestTime({ employee: anna, task: task(), sameDay: [] })).toEqual({ startTime: '08:00', endTime: '10:00' });
+    it('starter kl. 07 og varer den forventede tid', () => {
+        expect(suggestTime({ task: task(), sameDay: [] })).toEqual({ startTime: '07:00', endTime: '09:00' });
     });
 
     it('lægger besøget efter dagens sidste besøg plus køretid', () => {
         const sameDay = [task({ id: 't0', startTime: '08:00', endTime: '10:00', locationId: 'l2' })];
-        expect(suggestTime({ employee: anna, task: task(), sameDay }).startTime).toBe(`10:${String(TRAVEL).padStart(2, '0')}`);
+        expect(suggestTime({ task: task(), sameDay }).startTime).toBe(`10:${String(TRAVEL).padStart(2, '0')}`);
     });
 
     it('foreslår mindst 30 min, når planen mangler forventet tid', () => {
-        expect(suggestTime({ employee: anna, task: task({ expectedMinutes: 0 }), sameDay: [] })).toEqual({ startTime: '08:00', endTime: '08:30' });
+        expect(suggestTime({ task: task({ expectedMinutes: 0 }), sameDay: [] })).toEqual({ startTime: '07:00', endTime: '07:30' });
     });
 
     it('bruger hele den forventede tid, selv om der allerede er en på', () => {
         const withOne = task({ employeeIds: ['e2'] });
-        expect(suggestTime({ employee: anna, task: withOne, sameDay: [] })).toEqual({ startTime: '08:00', endTime: '10:00' });
+        expect(suggestTime({ task: withOne, sameDay: [] })).toEqual({ startTime: '07:00', endTime: '09:00' });
     });
 });
 
 describe('warningsFor', () => {
-    it('samler besøgets og medarbejderens advarsler', () => {
-        const b = board([task({ employeeIds: ['e1'], startTime: '04:00', expectedMinutes: 660 })]);
-        expect(warningsFor(b, 't1', 'e1')).toEqual(['Uden for arbejdstid 08:00–16:00', 'Flere timer end kontrakten']);
+    it('samler overlap og timegrænsen for medarbejderen på besøget', () => {
+        const b = board([
+            task({ id: 't1', employeeIds: ['e1'], startTime: '09:00' }),
+            task({ id: 't2', employeeIds: ['e1'], startTime: '10:00', customerName: 'Hallens Butik' }),
+        ], [anna, bo], { monthTasks: [earlier(['e1'], 177)] });
+        expect(warningsFor(b, 't1', 'e1')).toEqual(['Overlapper med Hallens Butik', 'Over 180 t i december']);
     });
 });
 
@@ -437,7 +446,7 @@ describe('planningBoardService', () => {
     afterEach(() => vi.restoreAllMocks());
 
     const id = (n) => n.toString(16).padStart(24, '0');
-    const user = { _id: id(1), fullName: 'Anna Holm', employment: anna.employment };
+    const user = { _id: id(1), fullName: 'Anna Holm' };
     const scheduled = (over = {}) => ({
         _id: id(10),
         planId: id(30),
@@ -451,10 +460,12 @@ describe('planningBoardService', () => {
         ...over,
     });
 
-    function mockWeek(tasks, users = [user]) {
+    function mockWeek(tasks, { users = [user], monthTasks = tasks } = {}) {
         vi.spyOn(userRepo, 'findPlannableEmployees').mockResolvedValue(users);
         vi.spyOn(scheduledTaskRepo, 'findForBoard').mockResolvedValue(tasks);
         vi.spyOn(scheduledTaskRepo, 'findKnownEmployeesByCustomer').mockResolvedValue([]);
+        vi.spyOn(scheduledTaskRepo, 'findForHours').mockResolvedValue(monthTasks);
+        vi.spyOn(systemSettingsRepo, 'getSettings').mockResolvedValue({ monthlyHourLimit: 180 });
     }
 
     it('sætter medarbejderen på besøget og foreslår et tidspunkt, når der ikke er et', async () => {
@@ -463,7 +474,30 @@ describe('planningBoardService', () => {
 
         await planningBoardService.assignEmployee({ weekStart: monday, taskId: id(10), employeeId: id(1) });
 
-        expect(add).toHaveBeenCalledWith(id(10), id(1), { startTime: '08:00', endTime: '10:00' });
+        expect(add).toHaveBeenCalledWith(id(10), id(1), { startTime: '07:00', endTime: '09:00' });
+    });
+
+    it('henter hele månedens besøg til timerne, også når ugen går over et månedsskifte', async () => {
+        mockWeek([]);
+
+        await planningBoardService.getBoard(d('2026-11-30'));
+
+        expect(scheduledTaskRepo.findForHours).toHaveBeenCalledWith(d('2026-11-01'), d('2026-12-31'));
+    });
+
+    it('sætter en medarbejder over timegrænsen på og giver en advarsel', async () => {
+        const before = [{ date: d('2026-12-01'), expectedMinutes: 179 * 60, employeeIds: [id(1)] }];
+        mockWeek([scheduled({ startTime: '09:00' })], { monthTasks: before });
+        const add = vi.spyOn(scheduledTaskRepo, 'addEmployee').mockImplementation(async () => {
+            // Efter gem står medarbejderen på besøget
+            scheduledTaskRepo.findForHours.mockResolvedValue([...before, { date: monday, expectedMinutes: 120, employeeIds: [id(1)] }]);
+            scheduledTaskRepo.findForBoard.mockResolvedValue([scheduled({ startTime: '09:00', employeeIds: [id(1)] })]);
+        });
+
+        const { warnings } = await planningBoardService.assignEmployee({ weekStart: monday, taskId: id(10), employeeId: id(1) });
+
+        expect(add).toHaveBeenCalled();
+        expect(warnings).toEqual(['Over 180 t i december']);
     });
 
     it('beholder besøgets tidspunkt og dag, når der kommer en medarbejder mere på', async () => {
@@ -564,31 +598,6 @@ describe('planningBoardService', () => {
         expect(notice).toBe('Fast man, tirs og tors kl. 08:00 med Anna Holm.');
     });
 
-    it('afviser og gemmer intet, når en medarbejder ikke arbejder en af dagene', async () => {
-        mockWeek([scheduled({ employeeIds: [id(1)] })]);
-        planTasks('monday', 'tuesday', 'wednesday', 'thursday', 'friday');
-        const update = vi.spyOn(scheduledTaskRepo, 'reschedule');
-        const save = vi.spyOn(fixedVisitRepo, 'save');
-
-        await expect(planningBoardService.reschedule({
-            weekStart: monday, taskId: id(10), date: monday, startTime: '08:00',
-            fixedDays: ['monday', 'tuesday', 'wednesday', 'thursday', 'friday'],
-        })).rejects.toMatchObject({
-            status: 409,
-            message: 'Den faste aftale er ikke gemt. Anna Holm arbejder ikke onsdag. Anna Holm arbejder ikke fredag. Fjern dagen eller medarbejderen, og gem igen.',
-        });
-        expect(update).not.toHaveBeenCalled();
-        expect(save).not.toHaveBeenCalled();
-    });
-
-    it('afviser et tidspunkt uden for medarbejderens arbejdstid', async () => {
-        mockWeek([scheduled({ employeeIds: [id(1)] })]);
-        planTasks('monday');
-
-        await expect(planningBoardService.reschedule({ weekStart: monday, taskId: id(10), date: monday, startTime: '07:00', fixedDays: ['monday'] }))
-            .rejects.toMatchObject({ message: expect.stringContaining('Anna Holm kan ikke mandag: uden for arbejdstid 08:00–16:00') });
-    });
-
     it('afviser en dag, planen ikke har besøg på', async () => {
         mockWeek([scheduled()]);
         planTasks('monday');
@@ -676,7 +685,7 @@ describe('planningBoardService', () => {
         });
 
         it('foreslår den, der har været hos kunden før', async () => {
-            mockWeek([scheduled({ startTime: '09:00', locationId: inOstsjaelland })], [annaOstsjaelland, bo2]);
+            mockWeek([scheduled({ startTime: '09:00', locationId: inOstsjaelland })], { users: [annaOstsjaelland, bo2] });
             scheduledTaskRepo.findKnownEmployeesByCustomer.mockResolvedValue([{ customerId: id(60), employeeIds: [id(1)] }]);
 
             const b = await planningBoardService.getBoard(monday);
@@ -686,7 +695,7 @@ describe('planningBoardService', () => {
         });
 
         it('viser det næstbedste forslag i panelet, når det bedste er afvist', async () => {
-            mockWeek([scheduled({ startTime: '09:00', locationId: inOstsjaelland })], [annaOstsjaelland, bo2]);
+            mockWeek([scheduled({ startTime: '09:00', locationId: inOstsjaelland })], { users: [annaOstsjaelland, bo2] });
             vi.spyOn(scheduledTaskRepo, 'findByIdWithDetails').mockResolvedValue({ ...scheduled(), planId: { _id: id(30), name: 'Plan' } });
             vi.spyOn(fixedVisitRepo, 'findByPlanIds').mockResolvedValue([]);
             vi.spyOn(cleaningTaskRepo, 'findActiveByPlanIds').mockResolvedValue([]);
@@ -702,7 +711,7 @@ describe('planningBoardService', () => {
         it('sætter en medarbejder fra et andet område på med en advarsel', async () => {
             const fynUser = { ...user, employment: { ...user.employment, areas: ['fyn'] } };
             const before = scheduled({ startTime: '09:00', locationId: inOstsjaelland });
-            mockWeek([before], [fynUser]);
+            mockWeek([before], { users: [fynUser] });
             scheduledTaskRepo.findForBoard.mockResolvedValueOnce([before]).mockResolvedValueOnce([{ ...before, employeeIds: [id(1)] }]);
             const add = vi.spyOn(scheduledTaskRepo, 'addEmployee').mockResolvedValue({});
 
@@ -713,7 +722,7 @@ describe('planningBoardService', () => {
         });
 
         it('sætter aldrig nogen på besøget af sig selv, når tavlen og panelet vises', async () => {
-            mockWeek([scheduled({ startTime: '09:00' })], [annaOstsjaelland]);
+            mockWeek([scheduled({ startTime: '09:00' })], { users: [annaOstsjaelland] });
             vi.spyOn(scheduledTaskRepo, 'findByIdWithDetails').mockResolvedValue({ ...scheduled(), planId: { _id: id(30) } });
             vi.spyOn(fixedVisitRepo, 'findByPlanIds').mockResolvedValue([]);
             vi.spyOn(cleaningTaskRepo, 'findActiveByPlanIds').mockResolvedValue([]);

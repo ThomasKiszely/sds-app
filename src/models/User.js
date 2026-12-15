@@ -2,20 +2,9 @@ const mongoose = require('mongoose');
 const { userRoles } = require('../utils/userRoles');
 
 const { areas } = require('../utils/areas');
-const { weekDays } = require('../utils/weekDays');
-const { timePattern } = require('../utils/timePattern');
-
-
-const workHoursSchema = new mongoose.Schema({
-    day: { type: String, enum: Object.values(weekDays), required: true },
-    from: { type: String, match: timePattern, required: true },
-    to: { type: String, match: timePattern, required: true },
-}, { _id: false });
 
 const employmentSchema = new mongoose.Schema({
-    hoursPerWeek: { type: Number, min: 0, max: 500 },
     startDate: { type: Date },
-    workHours: [workHoursSchema],
     areas: [{ type: String, enum: Object.values(areas) }],
 }, { _id: false });
 

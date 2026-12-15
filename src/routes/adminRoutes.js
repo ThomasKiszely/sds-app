@@ -10,6 +10,7 @@ router.get("/settings", systemSettingsController.showSettings);
 router.post("/settings/inflation", systemSettingsController.updateInflation);
 router.post("/settings/environmentalFee", systemSettingsController.updateEnvironmentalFee);
 router.post("/settings/hourlyRate", systemSettingsController.updateHourlyRate);
+router.post("/settings/monthlyHourLimit", systemSettingsController.updateMonthlyHourLimit);
 // Kompetencer (admin er sat, hvor routeren monteres i app.js)
 router.get("/skills", skillController.listSkills);
 router.post("/skills", validateSkill, skillController.createSkill);

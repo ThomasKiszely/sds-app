@@ -9,10 +9,8 @@
             <button type="button" class="modal-close-btn" data-close-modal title="Luk">&times;</button>
         </div>
 
-        <form hx-patch="/employees/<%= employee._id %>/employment" hx-target="#content" class="drawer-form" data-employment-form>
+        <form hx-patch="/employees/<%= employee._id %>/employment" hx-target="#content" class="drawer-form">
             <div class="modal-body-scroll drawer-body">
-                <%- include('_workFields', { employment: employee.employment }) %>
-
                 <%- include('_areaFields', { selected: selectedAreas }) %>
 
                 <% if (employee.role === userRoles.cleaner) { %>

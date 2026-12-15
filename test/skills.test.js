@@ -90,14 +90,14 @@ describe('kompetencer - på medarbejdere', () => {
         vi.spyOn(userRepo, 'findById').mockResolvedValue(cleaner);
     });
 
-    it('gemmer kompetencerne én gang hver sammen med arbejdstiden', async () => {
+    it('gemmer kompetencerne én gang hver sammen med områderne', async () => {
         vi.spyOn(skillRepo, 'countByIds').mockResolvedValue(2);
         const update = vi.spyOn(userRepo, 'updateEmployment').mockResolvedValue({});
 
-        await userService.updateEmployment('user-1', { hoursPerWeek: 30 }, 'planner', ['skill-1', 'skill-2', 'skill-1']);
+        await userService.updateEmployment('user-1', { areas: ['fyn'] }, 'planner', ['skill-1', 'skill-2', 'skill-1']);
 
         expect(update.mock.calls[0][1].$set).toMatchObject({
-            employment: { hoursPerWeek: 30 },
+            employment: { areas: ['fyn'] },
             skills: ['skill-1', 'skill-2'],
         });
     });
@@ -106,24 +106,20 @@ describe('kompetencer - på medarbejdere', () => {
         userRepo.findById.mockResolvedValue({ _id: 'user-1', role: 'cleaner', employment: null });
         const update = vi.spyOn(userRepo, 'updateEmployment').mockResolvedValue({});
 
-        await userService.updateEmployment('user-1', { hoursPerWeek: 20, workHours: 'mandag 8-12', areas: ['fyn'] }, 'planner');
+        await userService.updateEmployment('user-1', { areas: ['fyn'] }, 'planner');
 
-        expect(update.mock.calls[0][1].$set.employment).toEqual({
-            hoursPerWeek: 20,
-            workHours: 'mandag 8-12',
-            areas: ['fyn'],
-        });
+        expect(update.mock.calls[0][1].$set.employment).toEqual({ areas: ['fyn'] });
         expect(update.mock.calls[0][1].$unset).toBeUndefined();
     });
 
     it('bevarer startDate, når employment gemmes', async () => {
         const startDate = new Date('2024-03-01T00:00:00Z');
-        userRepo.findById.mockResolvedValue({ _id: 'user-1', role: 'cleaner', employment: { startDate, hoursPerWeek: 10 } });
+        userRepo.findById.mockResolvedValue({ _id: 'user-1', role: 'cleaner', employment: { startDate, areas: ['sjaelland'] } });
         const update = vi.spyOn(userRepo, 'updateEmployment').mockResolvedValue({});
 
-        await userService.updateEmployment('user-1', { hoursPerWeek: 30 }, 'planner');
+        await userService.updateEmployment('user-1', { areas: ['fyn'] }, 'planner');
 
-        expect(update.mock.calls[0][1].$set.employment).toEqual({ startDate, hoursPerWeek: 30 });
+        expect(update.mock.calls[0][1].$set.employment).toEqual({ startDate, areas: ['fyn'] });
     });
 
     it('fjerner employment, når der ikke sendes nogen værdier og ingen startDate findes', async () => {
