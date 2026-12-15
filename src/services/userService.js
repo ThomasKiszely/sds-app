@@ -11,8 +11,8 @@ function canManage(actorRole, targetRole) {
     if (actorRole === userRoles.admin) {
         return Object.values(userRoles).includes(targetRole);
     }
-    if (actorRole === userRoles.planner) {
-        return [userRoles.planner, userRoles.seller, userRoles.cleaner].includes(targetRole);
+    if (actorRole === userRoles.planner || actorRole === userRoles.sellerPlanner) {
+        return [userRoles.planner, userRoles.seller, userRoles.sellerPlanner, userRoles.cleaner].includes(targetRole);
     }
     return false;
 }

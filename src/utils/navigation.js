@@ -47,6 +47,10 @@ const sectionsByRole = {
     [userRoles.seller]: [
         { items: [quickCalc, customers] },
     ],
+    [userRoles.sellerPlanner]: [
+        { items: [planning, quickCalc, customers, { ...employees, tab: false }] },
+        { items: [tasks, rooms] },
+    ],
     // Rengøringssiderne er endnu kun preview (admin). Cleaner får sin menu i en senere branch.
     [userRoles.cleaner]: [],
 };

@@ -2,13 +2,15 @@ const userService = require('../services/userService');
 const { userRoles } = require('../utils/userRoles');
 const { areas, areaLabels, normalizeArea } = require('../utils/areas');
 const { weekDays, weekDayLabels } = require('../utils/weekDays');
+const { roleLabel } = require('../utils/viewHelpers');
 
 // Roller vist som kort i Opret-panelet (rækkefølge som i wireframen)
 const roleChoices = [
-    { value: userRoles.cleaner, title: 'Rengøring', text: 'Ser egne besøg og tjeklister' },
-    { value: userRoles.seller, title: 'Salg', text: 'Laver tilbud ude hos kunden' },
-    { value: userRoles.planner, title: 'Planner', text: 'Planlægger og opretter medarbejdere' },
-    { value: userRoles.admin, title: 'Admin', text: 'Fuld adgang' },
+    { value: userRoles.cleaner, title: roleLabel(userRoles.cleaner), text: 'Ser egne besøg og tjeklister' },
+    { value: userRoles.seller, title: roleLabel(userRoles.seller), text: 'Laver tilbud ude hos kunden' },
+    { value: userRoles.sellerPlanner, title: roleLabel(userRoles.sellerPlanner), text: 'Laver tilbud og planlægger' },
+    { value: userRoles.planner, title: roleLabel(userRoles.planner), text: 'Planlægger og opretter medarbejdere' },
+    { value: userRoles.admin, title: roleLabel(userRoles.admin), text: 'Fuld adgang' },
 ];
 
 // -----------------------------------------------------
