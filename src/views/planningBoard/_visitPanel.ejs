@@ -52,7 +52,7 @@
                         <% }) %>
                         <button type="button" class="pboard-days-all" data-all-days>Alle dage</button>
                     </div>
-                    <p class="pboard-panel-note">Kun de dage, planen har besøg på. Medarbejderne skal arbejde alle de valgte dage.</p>
+                    <p class="pboard-panel-note">Kun de dage, planen har besøg på.</p>
                 </fieldset>
             </form>
 
@@ -95,7 +95,7 @@
                 </ul>
             <% } %>
 
-            <div class="pboard-panel-drop" data-drop-task="<%= v.id %>" data-conflicts="<%= JSON.stringify(v.conflicts) %>" data-available="<%= v.availableEmployeeIds.join(' ') %>">
+            <div class="pboard-panel-drop" data-drop-task="<%= v.id %>" data-conflicts="<%= JSON.stringify(v.conflicts) %>" data-hour-warnings="<%= JSON.stringify(v.hourWarnings) %>" data-available="<%= v.availableEmployeeIds.join(' ') %>">
                 <%- icon('users') %> <span class="pboard-card-drop-text">Træk en medarbejder hertil, eller vælg et forslag</span>
                 <span class="pboard-card-drop" aria-hidden="true"></span>
             </div>
@@ -113,15 +113,17 @@
                                 </span>
                                 <% if (s.conflict) { %>
                                     <span class="is-warn"><%= s.conflict %></span>
-                                <% } else if (!s.available) { %>
-                                    <span class="is-warn">Flere timer end kontrakten</span>
                                 <% } else { %>
-                                    <span>Ledig<% if (s.freeMinutes !== null) { %> · <%= hoursText(s.freeMinutes) %> t ledig i ugen<% } %></span>
+                                    <%# Timer i besøgets måned. Rødt, når medarbejderen er eller kommer over grænsen. %>
+                                    <span class="<%= s.hourWarning ? 'is-warn' : '' %>">
+                                        <%= hoursText(s.monthMinutes) %> t i <%= s.monthLabel %><% if (s.isOver) { %> · over <%= board.hourLimit %> t<% } else if (s.hourWarning) { %> · over <%= board.hourLimit %> t med besøget<% } %>
+                                    </span>
                                 <% } %>
                             </span>
                             <% if (!s.conflict) { %>
                                 <button type="button" class="pboard-person-btn"
                                         hx-post="/planningBoard/assign" hx-target="#content"
+                                        <% if (s.hourWarning) { %>hx-confirm="<%= s.hourWarning %>. Vil du stadig sætte medarbejderen på?"<% } %>
                                         hx-vals='<%- vals({ employeeId: s.id }) %>'><%- icon('plus') %> Tilføj</button>
                             <% } %>
                         </li>

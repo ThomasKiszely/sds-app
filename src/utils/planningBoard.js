@@ -4,6 +4,7 @@
 
 const { weekDayLabels } = require('./weekDays');
 const { addDays, toIsoDate } = require('./scheduleRules');
+const { monthKeyOf, monthName } = require('./monthlyHours');
 
 const DAYS_IN_WEEK = 7;
 const DEFAULT_DAY_START = '07:00';
@@ -56,53 +57,37 @@ function endTimeFor(task, startTime) {
     return toTime(toMinutes(startTime) + visitMinutes(task));
 }
 
-// ------------ Medarbejder ------------
+// ------------ Timer ------------
 
-function workDayOf(employee, date) {
-    const key = weekDayKeys[date.getUTCDay()];
-    return (employee.employment?.workHours || []).find(w => w.day === key) || null;
-}
-
-function hasWorkHours(employee) {
-    return (employee.employment?.workHours || []).length > 0;
-}
-
-function contractMinutesOf(employee) {
-    return employee.employment?.hoursPerWeek ? employee.employment.hoursPerWeek * 60 : null;
-}
-
-function weekDayName(date) {
-    return weekDayLabels[weekDayKeys[date.getUTCDay()]].toLowerCase();
-}
-
-// Advarsler for én medarbejder på ét besøg. sameDay er medarbejderens øvrige besøg den dag.
-function visitWarnings(employee, task, sameDay) {
-    if (!hasWorkHours(employee)) return ['Ingen arbejdstider registreret'];
-
-    const workDay = workDayOf(employee, task.date);
-    if (!workDay) return [`Arbejder ikke ${weekDayName(task.date)}`];
-
-    const window = windowOf(task);
-    if (!window) return [];
-
-    const warnings = [];
-    if (window.start < toMinutes(workDay.from) || window.end > toMinutes(workDay.to)) {
-        warnings.push(`Uden for arbejdstid ${workDay.from}–${workDay.to}`);
-    }
-    for (const other of sameDay) {
-        const w = windowOf(other);
-        if (w && w.start < window.end && window.start < w.end) {
-            warnings.push(`Overlapper med ${other.customerName}`);
+// Hver medarbejder på et besøg får hele besøgets tid
+function minutesByEmployee(tasks) {
+    const minutes = new Map();
+    for (const task of tasks) {
+        for (const id of task.employeeIds) {
+            minutes.set(id, (minutes.get(id) ?? 0) + visitMinutes(task));
         }
     }
-    return warnings;
+    return minutes;
 }
 
-// Grunden til, at medarbejderen ikke kan sættes på besøget, eller null.
-// Uden registrerede arbejdstider kan det ikke vurderes, så det er ikke en konflikt.
-function conflictFor(employee, task, sameDay) {
-    if (!hasWorkHours(employee)) return null;
-    return visitWarnings(employee, task, sameDay)[0] ?? null;
+const hoursText = (minutes) => (minutes / 60).toLocaleString('da-DK', { maximumFractionDigits: 1 });
+
+// ------------ Konflikter ------------
+
+function overlapWarnings(task, sameDay) {
+    const window = windowOf(task);
+    if (!window) return [];
+    return sameDay
+        .filter(other => {
+            const w = windowOf(other);
+            return w && w.start < window.end && window.start < w.end;
+        })
+        .map(other => `Overlapper med ${other.customerName}`);
+}
+
+// Tavlen dobbeltbooker ikke. Timer over grænsen er kun en advarsel, ikke en konflikt.
+function conflictFor(task, sameDay) {
+    return overlapWarnings(task, sameDay)[0] ?? null;
 }
 
 function travelMinutesForDay(tasks) {
@@ -116,11 +101,9 @@ function travelMinutesForDay(tasks) {
 
 // ------------ Forslag til tidspunkt ------------
 
-// Når et besøg uden tidspunkt får sin første medarbejder: efter medarbejderens sidste
-// besøg den dag plus køretid, tidligst når arbejdsdagen starter.
-function suggestTime({ employee, task, sameDay }) {
-    const workDay = workDayOf(employee, task.date);
-    let start = toMinutes(workDay ? workDay.from : DEFAULT_DAY_START);
+// Efter medarbejderens sidste besøg den dag plus køretid
+function suggestTime({ task, sameDay }) {
+    let start = toMinutes(DEFAULT_DAY_START);
 
     for (const other of sameDay) {
         const w = windowOf(other);
@@ -173,11 +156,13 @@ function axisFor(cards) {
 // ------------ Tavlen ------------
 
 /**
- * @param weekStart Mandag (midnat UTC)
- * @param employees [{ id, fullName, employment }]
- * @param tasks     [{ id, date, startTime, endTime, expectedMinutes, employeeIds: [string], locationId, customerName, locationName }]
+ * @param weekStart  Mandag (midnat UTC)
+ * @param employees  [{ id, fullName }]
+ * @param tasks      Ugens besøg: [{ id, date, startTime, endTime, expectedMinutes, employeeIds: [string], locationId, customerName, locationName }]
+ * @param monthTasks Alle besøg i de måneder, ugen rører: [{ date, expectedMinutes, employeeIds: [string] }]
+ * @param hourLimit  Timer pr. måned, før en medarbejder vises med rødt
  */
-function buildBoard({ weekStart, employees, tasks }) {
+function buildBoard({ weekStart, employees, tasks, monthTasks, hourLimit }) {
     const dates = Array.from({ length: DAYS_IN_WEEK }, (_, i) => addDays(weekStart, i));
     const byId = new Map(employees.map(e => [e.id, e]));
 
@@ -187,29 +172,41 @@ function buildBoard({ weekStart, employees, tasks }) {
     const sameDayFor = (employeeId, task) => visits.filter(v =>
         v.id !== task.id && v.employeeIds.includes(employeeId) && v.date.getTime() === task.date.getTime());
 
+    const limitMinutes = hourLimit * 60;
+    const monthKeys = [...new Set(dates.map(monthKeyOf))];
+    const minutesByMonth = new Map(monthKeys.map(key =>
+        [key, minutesByEmployee(monthTasks.filter(t => monthKeyOf(t.date) === key))]));
+    const minutesInMonth = (employeeId, key) => minutesByMonth.get(key).get(employeeId) ?? 0;
+    const overLimitText = (key) => `Over ${hourLimit} t i ${monthName(key)}`;
+
     const staff = employees.map(employee => {
         const own = visits.filter(v => v.employeeIds.includes(employee.id));
-        const plannedMinutes = own.reduce((sum, v) => sum + visitMinutes(v), 0);
-        const contractMinutes = contractMinutesOf(employee);
+        const months = monthKeys.map(key => {
+            const minutes = minutesInMonth(employee.id, key);
+            return { key, label: monthName(key), minutes, isOver: minutes > limitMinutes };
+        });
         return {
             id: employee.id,
             fullName: employee.fullName,
-            plannedMinutes,
-            contractMinutes,
+            weekMinutes: own.reduce((sum, v) => sum + visitMinutes(v), 0),
+            months,
             travelMinutes: dates.reduce((sum, date) =>
                 sum + travelMinutesForDay(own.filter(v => v.date.getTime() === date.getTime())), 0),
-            worksOn: dates.map(date => Boolean(workDayOf(employee, date))),
-            warnings: contractMinutes !== null && plannedMinutes > contractMinutes ? ['Flere timer end kontrakten'] : [],
+            warnings: months.filter(m => m.isOver).map(m => overLimitText(m.key)),
         };
     });
-    const staffById = new Map(staff.map(s => [s.id, s]));
 
-    // Ledig til besøget: ingen advarsler, hvis medarbejderen blev sat på
-    function isAvailable(employee, visit) {
-        const withEmployee = { ...visit, employeeIds: [...visit.employeeIds, employee.id] };
-        if (visitWarnings(employee, withEmployee, sameDayFor(employee.id, withEmployee)).length > 0) return false;
-        const contract = staffById.get(employee.id).contractMinutes;
-        return contract === null || staffById.get(employee.id).plannedMinutes + visitMinutes(withEmployee) <= contract;
+    function warningsOnVisit(employeeId, visit) {
+        const key = monthKeyOf(visit.date);
+        const overLimit = minutesInMonth(employeeId, key) > limitMinutes ? [overLimitText(key)] : [];
+        return [...overlapWarnings(visit, sameDayFor(employeeId, visit)), ...overLimit];
+    }
+
+    function hourWarningFor(employee, visit) {
+        const key = monthKeyOf(visit.date);
+        const after = minutesInMonth(employee.id, key) + visitMinutes(visit);
+        if (after <= limitMinutes) return null;
+        return `${employee.fullName} kommer op på ${hoursText(after)} t i ${monthName(key)}. Grænsen er ${hourLimit} t`;
     }
 
     function toCard(visit) {
@@ -217,18 +214,23 @@ function buildBoard({ weekStart, employees, tasks }) {
         const employeesOnVisit = visit.employeeIds.map(id => ({
             id,
             fullName: byId.get(id).fullName,
-            warnings: visitWarnings(byId.get(id), visit, sameDayFor(id, visit)),
+            warnings: warningsOnVisit(id, visit),
         }));
+
+        const others = employees.filter(e => !visit.employeeIds.includes(e.id));
         const conflicts = {};
-        for (const e of employees) {
-            if (visit.employeeIds.includes(e.id)) continue;
-            const withEmployee = { ...visit, employeeIds: [...visit.employeeIds, e.id] };
-            const conflict = conflictFor(e, withEmployee, sameDayFor(e.id, withEmployee));
+        const hourWarnings = {};
+        for (const e of others) {
+            const conflict = conflictFor(visit, sameDayFor(e.id, visit));
             if (conflict) conflicts[e.id] = conflict;
+            const hourWarning = hourWarningFor(e, visit);
+            if (hourWarning) hourWarnings[e.id] = hourWarning;
         }
+
         let status = 'ok';
         if (employeesOnVisit.length === 0) status = 'unstaffed';
         else if (employeesOnVisit.some(e => e.warnings.length > 0)) status = 'warn';
+
         return {
             id: visit.id,
             date: toIsoDate(visit.date),
@@ -239,11 +241,9 @@ function buildBoard({ weekStart, employees, tasks }) {
             expectedMinutes: visit.expectedMinutes || 0,
             status,
             employees: employeesOnVisit,
-            // Hvorfor en medarbejder ikke kan sættes på (vises, mens der trækkes)
             conflicts,
-            availableEmployeeIds: employees
-                .filter(e => !visit.employeeIds.includes(e.id) && isAvailable(e, visit))
-                .map(e => e.id),
+            hourWarnings,
+            availableEmployeeIds: others.filter(e => !conflicts[e.id] && !hourWarnings[e.id]).map(e => e.id),
         };
     }
 
@@ -264,6 +264,7 @@ function buildBoard({ weekStart, employees, tasks }) {
 
     return {
         weekStart: toIsoDate(weekStart),
+        hourLimit,
         axis: axisFor(days.flatMap(d => d.visits)),
         days,
         staff,
@@ -271,36 +272,37 @@ function buildBoard({ weekStart, employees, tasks }) {
     };
 }
 
-// Advarsler til planlæggeren om én medarbejder på ét besøg
 function warningsFor(board, taskId, employeeId) {
     const card = board.days.flatMap(d => d.visits).find(v => v.id === taskId);
-    const onVisit = card?.employees.find(e => e.id === employeeId);
-    const member = board.staff.find(s => s.id === employeeId);
-    return [...(onVisit ? onVisit.warnings : []), ...(member ? member.warnings : [])];
+    return card?.employees.find(e => e.id === employeeId)?.warnings ?? [];
 }
 
-// Forslag til panelet: ledige først, så dem med mest ledig tid i ugen.
-// Optagede står nederst med grunden, så planlæggeren kan se, hvorfor de ikke kan.
+// Ledige først, så dem med færrest timer i besøgets måned. Optagede står nederst med grunden.
 function suggestionsFor(board, taskId) {
     const card = board.days.flatMap(d => d.visits).find(v => v.id === taskId);
     if (!card) return [];
     const onVisit = new Set(card.employees.map(e => e.id));
     const available = new Set(card.availableEmployeeIds);
-    const freeOf = (s) => (s.contractMinutes === null ? null : Math.max(s.contractMinutes - s.plannedMinutes, 0));
+    const monthKey = card.date.slice(0, 7);
 
     const suggestions = board.staff
         .filter(s => !onVisit.has(s.id))
-        .map(s => ({
-            id: s.id,
-            fullName: s.fullName,
-            freeMinutes: freeOf(s),
-            conflict: card.conflicts[s.id] ?? null,
-            // Kan tages, men giver en advarsel (fx flere timer end kontrakten)
-            available: available.has(s.id),
-        }))
+        .map(s => {
+            const month = s.months.find(m => m.key === monthKey);
+            return {
+                id: s.id,
+                fullName: s.fullName,
+                monthMinutes: month.minutes,
+                monthLabel: month.label,
+                isOver: month.isOver,
+                hourWarning: card.hourWarnings[s.id] ?? null,
+                conflict: card.conflicts[s.id] ?? null,
+                available: available.has(s.id),
+            };
+        })
         .sort((a, b) => Number(Boolean(a.conflict)) - Number(Boolean(b.conflict))
             || Number(b.available) - Number(a.available)
-            || (b.freeMinutes ?? -1) - (a.freeMinutes ?? -1)
+            || a.monthMinutes - b.monthMinutes
             || a.fullName.localeCompare(b.fullName, 'da'));
     if (suggestions[0]?.available) suggestions[0].bestMatch = true;
     return suggestions;
@@ -319,4 +321,5 @@ module.exports = {
     toTime,
     visitMinutes,
     endTimeFor,
+    minutesByEmployee,
 };

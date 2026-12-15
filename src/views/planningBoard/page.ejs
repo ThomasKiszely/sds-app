@@ -20,7 +20,6 @@
     const shownDays = board.days.filter((d, i) => i < 5 || d.visits.length > 0);
     const hiddenDays = board.days.filter(d => !shownDays.includes(d));
     const hasUntimed = allVisits.some(v => !v.startTime);
-    const dayLetters = ['M', 'T', 'O', 'T', 'F', 'L', 'S'];
     const openId = panel ? panel.id : null;
 
     const metaLine = (v) => {
@@ -104,11 +103,7 @@
                 <p class="pboard-staff-empty">Ingen medarbejdere at planlægge. Opret dem under <strong>Medarbejdere</strong>.</p>
             <% } %>
             <ul class="pboard-staff-list">
-                <% board.staff.forEach(member => {
-                    const contract = member.contractMinutes;
-                    const full = contract !== null && member.plannedMinutes >= contract;
-                    const fill = contract ? Math.min(member.plannedMinutes / contract, 1) : 0;
-                %>
+                <% board.staff.forEach(member => { %>
                     <li class="pboard-staff-member" draggable="true"
                         data-employee-id="<%= member.id %>" data-name="<%= member.fullName %>"
                         title="<%= [member.fullName, ...member.warnings].join(' – ') %>">
@@ -116,15 +111,18 @@
                         <span class="pboard-staff-info">
                             <span class="pboard-staff-line">
                                 <strong><%= member.fullName %></strong>
-                                <span class="pboard-hours<%= full ? ' is-full' : '' %>"><%= hours(member.plannedMinutes) %><% if (contract !== null) { %>/<%= hours(contract) %><% } %> t</span>
                             </span>
-                            <% if (contract !== null) { %>
-                                <span class="pboard-bar"><span class="<%= full ? 'is-full' : '' %>" style="width: <%= Math.round(fill * 100) %>%"></span></span>
-                            <% } %>
-                            <span class="pboard-workdays" aria-label="Arbejdsdage">
-                                <% member.worksOn.forEach((works, i) => { %><span class="<%= works ? 'is-on' : '' %>"><%= dayLetters[i] %></span><% }) %>
+                            <%# Timer i hver måned, ugen rører: summen af besøgene, ikke kun ugens %>
+                            <% member.months.forEach(m => { const fill = Math.min(m.minutes / (board.hourLimit * 60), 1); %>
+                                <span class="pboard-staff-month">
+                                    <span><%= m.label %></span>
+                                    <span class="pboard-hours<%= m.isOver ? ' is-over' : '' %>"><%= hours(m.minutes) %>/<%= board.hourLimit %> t</span>
+                                </span>
+                                <span class="pboard-bar"><span class="<%= m.isOver ? 'is-over' : '' %>" style="width: <%= Math.round(fill * 100) %>%"></span></span>
+                            <% }) %>
+                            <span class="pboard-staff-sub">
+                                <%= hours(member.weekMinutes) %> t i ugen<% if (member.travelMinutes > 0) { %> · kørsel ca. <%= hours(member.travelMinutes) %> t<% } %>
                             </span>
-                            <% if (member.travelMinutes > 0) { %><span class="pboard-staff-sub">Kørsel ca. <%= hours(member.travelMinutes) %> t</span><% } %>
                             <% member.warnings.forEach(w => { %><span class="pboard-staff-sub is-warn"><%= w %></span><% }) %>
                         </span>
                     </li>
@@ -132,7 +130,7 @@
             </ul>
             <footer class="pboard-staff-foot">
                 <%- icon('info') %>
-                <span>Køretid regnes som <%= travelEstimateMinutes %> min ved adresseskift.</span>
+                <span>Timer over <%= board.hourLimit %> om måneden vises med rødt. Køretid regnes som <%= travelEstimateMinutes %> min ved adresseskift.</span>
             </footer>
         </aside>
 

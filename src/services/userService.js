@@ -1,5 +1,9 @@
 const userRepo = require('../data/userRepo');
 const skillRepo = require('../data/skillRepo');
+const scheduledTaskRepo = require('../data/scheduledTaskRepo');
+const systemSettingsRepo = require('../data/systemSettingsRepo');
+const { minutesByEmployee } = require('../utils/planningBoard');
+const { monthRange, hourLimitOf } = require('../utils/monthlyHours');
 const bcrypt = require('bcrypt');
 const crypto = require('crypto');
 const { userRoles } = require('../utils/userRoles');
@@ -237,7 +241,17 @@ async function updateUser(id, { fullName, role, position, phoneNumber, email, ad
     };
 }
 
-// Medarbejder til Rediger arbejdstid-panelet
+async function getEmployeeOverview(month) {
+    const { from, to } = monthRange(month);
+    const [employees, tasks, settings] = await Promise.all([
+        userRepo.getAllUsers(),
+        scheduledTaskRepo.findForHours(from, to),
+        systemSettingsRepo.getSettings(),
+    ]);
+    const minutes = minutesByEmployee(tasks.map(t => ({ ...t, employeeIds: t.employeeIds.map(String) })));
+    return { employees, monthMinutes: Object.fromEntries(minutes), hourLimit: hourLimitOf(settings) };
+}
+
 async function getEmployeeForEdit(id, actorRole) {
     const user = await userRepo.findById(id);
     if (!user) {
@@ -248,26 +262,6 @@ async function getEmployeeForEdit(id, actorRole) {
     }
     return user;
 }
-// Opdater kun kontrakttimer og arbejdstider, så startdato og områder bevares
-async function updateEmployment(id, { hoursPerWeek, workHours}, actorRole) {
-    await getEmployeeForEdit(id, actorRole);
-
-    const set = {};
-    const unset = {};
-
-    if ( hoursPerWeek !== undefined) set['employment.hoursPerWeek'] = hoursPerWeek;
-    else unset['employment.hoursPerWeek'] = 1;
-
-    if (workHours !== undefined) set['employment.workHours'] = workHours;
-    else unset['employment.workHours'] = 1;
-
-    const update = {};
-    if (Object.keys(set).length > 0) update['$set'] = set;
-    if (Object.keys(unset).length > 0) update['$unset'] = unset;
-
-    return userRepo.updateEmployment(id, update);
-}
-
 // Medarbejderen og alle kompetencer til Kompetencer-panelet
 async function getSkillsForm(id, actorRole) {
     const employee = await getEmployeeForEdit(id, actorRole);
@@ -346,7 +340,7 @@ module.exports = {
     updateUser,
     login,
     getEmployeeForEdit,
-    updateEmployment,
+    getEmployeeOverview,
     setSkills,
     getSkillsForm,
     deleteUser

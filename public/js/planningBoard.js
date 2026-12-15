@@ -49,6 +49,15 @@
         }
     }
 
+    // Fx "Anna Holm kommer op på 186 t i december. Grænsen er 180 t", eller null
+    function hourWarningOf(target, employeeId) {
+        try {
+            return JSON.parse(target.dataset.hourWarnings || '{}')[employeeId] || null;
+        } catch {
+            return null;
+        }
+    }
+
     function markAvailability(board, employeeId) {
         board.classList.toggle('is-dragging-employee', Boolean(employeeId));
         board.querySelectorAll('.pboard-card').forEach(card => {
@@ -177,6 +186,9 @@
                 toast(`${drag.firstName} kan ikke tage besøget: ${conflict.charAt(0).toLowerCase()}${conflict.slice(1)}.`);
                 return;
             }
+            // Over timegrænsen er tilladt, men planlæggeren skal sige ja til det
+            const hourWarning = hourWarningOf(target, drag.employeeId);
+            if (hourWarning && !window.confirm(`${hourWarning}. Vil du stadig sætte medarbejderen på?`)) return;
             post('/planningBoard/assign', { taskId: target.dataset.dropTask, employeeId: drag.employeeId });
             return;
         }

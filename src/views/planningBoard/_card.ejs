@@ -8,6 +8,7 @@
          data-duration="<%= durationOf(v) %>"
          data-available="<%= v.availableEmployeeIds.join(' ') %>"
          data-conflicts="<%= JSON.stringify(v.conflicts) %>"
+         data-hour-warnings="<%= JSON.stringify(v.hourWarnings) %>"
          title="<%= cardTitle(v) %>"
          hx-get="/planningBoard?week=<%= board.weekStart %>&panel=<%= v.id %>" hx-target="#content"
          hx-trigger="click, keyup[key=='Enter']">

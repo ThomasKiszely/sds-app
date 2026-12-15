@@ -1,26 +1,5 @@
 <%
     const active = employees.filter(e => e.active);
-    // Samler dage med samme tidsrum: "Man, Tir, Ons 07:00–15:00"
-    const groupWorkHours = (workHours) => {
-        const order = Object.keys(weekDayLabels);
-        const groups = new Map();
-        [...(workHours || [])]
-            .sort((a, b) => order.indexOf(a.day) - order.indexOf(b.day))
-            .forEach(h => {
-                const key = `${h.from}–${h.to}`;
-                if (!groups.has(key)) groups.set(key, []);
-                groups.get(key).push(weekDayLabels[h.day]);
-            });
-        return [...groups].map(([time, days]) => ({ time, days: days.join(', ') }));
-    };
-
-    // Timer i de registrerede arbejdstider pr. uge
-    const toMinutes = (time) => {
-        const [h, m] = time.split(':').map(Number);
-        return h * 60 + m;
-    };
-    const weeklyHours = (workHours) =>
-        (workHours || []).reduce((sum, h) => sum + toMinutes(h.to) - toMinutes(h.from), 0) / 60;
 
     // 37.5 → "37,5", 40 → "40"
     const formatHours = (hours) => String(Math.round(hours * 10) / 10).replace('.', ',');
@@ -31,10 +10,22 @@
             <h1>Medarbejdere</h1>
             <span class="page-count"><%= active.length %> aktive</span>
         </div>
+        <div class="month-nav" role="group" aria-label="Vælg måned">
+            <button type="button" class="pboard-icon-btn" aria-label="Forrige måned"
+                    hx-get="/employees?month=<%= month.prev %>" hx-target="#content"><%- icon('chevron-left') %></button>
+            <span class="month-nav-label"><%= month.label %></span>
+            <button type="button" class="pboard-icon-btn" aria-label="Næste måned"
+                    hx-get="/employees?month=<%= month.next %>" hx-target="#content"><%- icon('chevron-right') %></button>
+            <% if (!month.isCurrent) { %>
+                <button type="button" class="pboard-today-btn" hx-get="/employees" hx-target="#content">Denne måned</button>
+            <% } %>
+        </div>
         <div class="page-actions">
             <button type="button" class="btn-primary" hx-get="/employees/create" hx-target="#overlay"><%- icon('plus') %> Opret medarbejder</button>
         </div>
     </header>
+
+    <p class="page-sub">Timerne er summen af de besøg, medarbejderen står på i måneden. Over <%= hourLimit %> t vises med rødt.</p>
 
     <% if (employees.length === 0) { %>
         <div class="empty-state">Der er ingen medarbejdere endnu.</div>
@@ -46,8 +37,7 @@
                 <th scope="col">Rolle</th>
                 <th scope="col">Område</th>
                 <th scope="col">Kompetencer</th>
-                <th scope="col">Arbejdstid</th>
-                <th scope="col">Timer pr. uge</th>
+                <th scope="col">Timer i <%= month.label %></th>
                 <th scope="col">Status</th>
                 <th scope="col"><span class="visually-hidden">Handlinger</span></th>
             </tr>
@@ -83,28 +73,16 @@
                             <span class="muted">–</span>
                         <% } %>
                     </td>
-                    <td data-label="Arbejdstid">
-                        <% const groups = groupWorkHours(job.workHours); %>
-                        <% if (groups.length > 0) { %>
-                            <% groups.forEach(g => { %>
-                                <div class="work-hours-line"><%= g.time %> <span class="list-row-sub"><%= g.days %></span></div>
-                            <% }) %>
-                        <% } else { %>
-                            <span class="muted">–</span>
-                        <% } %>
-                    </td>
-                    <td data-label="Timer pr. uge">
-                        <% const worked = weeklyHours(job.workHours); const contract = job.hoursPerWeek; %>
-                        <% if (contract) { const pct = Math.min(100, Math.round(worked / contract * 100)); const over = worked > contract; %>
+                    <td data-label="Timer i <%= month.label %>">
+                        <% const worked = (monthMinutes[String(e._id)] || 0) / 60; const over = worked > hourLimit; %>
+                        <% if (worked > 0) { const pct = Math.min(100, Math.round(worked / hourLimit * 100)); %>
                             <div class="hours-usage<%= over ? ' is-over' : '' %>">
-                                <span><strong><%= formatHours(worked) %></strong> af <%= formatHours(contract) %> t</span>
-                                <div class="progress" role="img" aria-label="<%= formatHours(worked) %> af <%= formatHours(contract) %> timer"><span style="width: <%= pct %>%"></span></div>
-                                <% if (over) { %><span class="hours-usage-note">Over kontrakt</span><% } %>
+                                <span><strong><%= formatHours(worked) %></strong> t</span>
+                                <div class="progress" role="img" aria-label="<%= formatHours(worked) %> af <%= hourLimit %> timer"><span style="width: <%= pct %>%"></span></div>
+                                <% if (over) { %><span class="hours-usage-note">Over <%= hourLimit %> t</span><% } %>
                             </div>
-                        <% } else if (worked > 0) { %>
-                            <%= formatHours(worked) %> t <span class="list-row-sub">ingen kontrakt</span>
                         <% } else { %>
-                            <span class="muted">–</span>
+                            <span class="muted">0 t</span>
                         <% } %>
                     </td>
                     <td data-label="Status">
@@ -115,7 +93,6 @@
                         <% } %>
                     </td>
                     <td data-label="" class="row-actions">
-                        <button type="button" class="btn-small button-secondary" hx-get="/employees/<%= e._id %>/edit" hx-target="#overlay"><%- icon('clock-3') %> Arbejdstid</button>
                         <% if (e.role === userRoles.cleaner) { %>
                             <button type="button" class="btn-small button-secondary" hx-get="/employees/<%= e._id %>/skills" hx-target="#overlay"><%- icon('list-checks') %> Kompetencer</button>
                         <% } %>

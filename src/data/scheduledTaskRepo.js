@@ -65,6 +65,13 @@ async function findForBoard(from, to) {
         .lean();
 }
 
+async function findForHours(from, to) {
+    return ScheduledTask.find(
+        { date: { $gte: from, $lte: to }, 'employeeIds.0': { $exists: true } },
+        { date: 1, expectedMinutes: 1, employeeIds: 1 }
+    ).lean();
+}
+
 // Medarbejdere tilføjes og fjernes enkeltvis, så to planlæggere ikke overskriver hinanden
 async function addEmployee(id, employeeId, time) {
     return ScheduledTask.findByIdAndUpdate(
@@ -112,6 +119,7 @@ module.exports = {
     applyChanges,
     findByIdWithDetails,
     findForBoard,
+    findForHours,
     addEmployee,
     removeEmployee,
     reschedule,

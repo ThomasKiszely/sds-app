@@ -1,7 +1,9 @@
 const userService = require('../services/userService');
 const { userRoles } = require('../utils/userRoles');
 const { areas, areaLabels } = require('../utils/areas');
-const { weekDays, weekDayLabels } = require('../utils/weekDays');
+const { todayUtc } = require('../utils/scheduleRules');
+const { monthKeyOf, parseMonthKey, addMonths, monthName } = require('../utils/monthlyHours');
+const { userError } = require('../utils/userError');
 
 // Roller vist som kort i Opret-panelet (rækkefølge som i wireframen)
 const roleChoices = [
@@ -11,16 +13,30 @@ const roleChoices = [
     { value: userRoles.admin, title: 'Admin', text: 'Fuld adgang' },
 ];
 
+function monthFrom(value) {
+    if (value === undefined || value === '') return monthKeyOf(todayUtc());
+    if (!parseMonthKey(value)) throw userError('Vælg en gyldig måned.');
+    return value;
+}
+
 // -----------------------------------------------------
 // Liste over medarbejdere (admin og planner ser alle)
 async function listEmployees(req, res, next) {
     try {
-        const employees = await userService.getAllUsers();
+        const month = monthFrom(req.query.month);
+        const { employees, monthMinutes, hourLimit } = await userService.getEmployeeOverview(month);
 
         return res.render('employees/list', {
             employees,
             areaLabels,
-            weekDayLabels,
+            monthMinutes,
+            hourLimit,
+            month: {
+                label: `${monthName(month)} ${month.slice(0, 4)}`,
+                prev: addMonths(month, -1),
+                next: addMonths(month, 1),
+                isCurrent: month === monthKeyOf(todayUtc()),
+            },
         });
     } catch (error) {
         next(error);
@@ -36,8 +52,6 @@ function showCreateForm(req, res) {
         roles: roleChoices.filter(r => userService.canManage(actorRole, r.value)),
         areas: Object.values(areas),
         areaLabels,
-        weekDays: Object.values(weekDays),
-        weekDayLabels,
         isAdmin: actorRole === userRoles.admin,
     });
 }
@@ -57,39 +71,6 @@ async function createEmployee(req, res, next) {
             tempPassword: result.tempPassword,
             employee: result.user,
         });
-    } catch (error) {
-        next(error);
-    }
-}
-
-// -----------------------------------------------------
-// Rediger arbejdstid-panel (HTMX → #overlay)
-async function showEditForm(req, res, next) {
-    try {
-        const employee = await userService.getEmployeeForEdit(req.params.id, req.session.user.role);
-
-        return res.render('employees/_editDrawer', {
-            employee,
-            weekDays: Object.values(weekDays),
-            weekDayLabels,
-        });
-    } catch (error) {
-        next(error);
-    }
-}
-
-// -----------------------------------------------------
-// Gem kontrakttimer og arbejdstider (HTMX → #content)
-async function updateEmployment(req, res, next) {
-    try {
-        await userService.updateEmployment(
-            req.params.id,
-            req.body.employment || {},
-            req.session.user.role
-        );
-
-        res.set('HX-Trigger', JSON.stringify({ toast: 'Arbejdstid gemt.' }));
-        return listEmployees(req, res, next);
     } catch (error) {
         next(error);
     }
@@ -125,8 +106,6 @@ module.exports = {
     listEmployees,
     showCreateForm,
     createEmployee,
-    showEditForm,
-    updateEmployment,
     showSkillsForm,
     updateSkills
 };

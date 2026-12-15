@@ -52,21 +52,9 @@ async function updateUser(id, changes) {
     );
 }
 
-async function updateEmployment(id, update) {
-    return User.findByIdAndUpdate(
-        id,
-        update,
-        { returnDocument: 'after', runValidators: true }
-    );
-}
-
-// Medarbejdere på planlægningstavlen: aktive rengøringsfolk og alle andre
-// aktive brugere med registrerede arbejdstider
 async function findPlannableEmployees() {
-    return User.find(
-        { active: true, $or: [{ role: userRoles.cleaner }, { 'employment.workHours.0': { $exists: true } }] },
-        { fullName: 1, employment: 1 }
-    ).sort({ fullName: 1 }).lean();
+    return User.find({ active: true, role: userRoles.cleaner }, { fullName: 1 })
+        .sort({ fullName: 1 }).lean();
 }
 
 async function setSkills(id, skillIds) {
@@ -101,7 +89,6 @@ module.exports = {
     getAllUsers,
     updatePassword,
     updateUser,
-    updateEmployment,
     deleteUser,
     findPlannableEmployees,
     setSkills,
