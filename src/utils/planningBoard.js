@@ -219,14 +219,13 @@ function reasonToSuggest(visit, knowsCustomer, missingSkills) {
     ].filter(Boolean).join(', ');
 }
 
-function swapReason(visit, knowsCustomer, missingSkills, displacedVisits) {
-    const why = [
+// Kun grunden til at specialisten er valgt. De besøg, vedkommende flyttes fra, vises hver for sig i kortet.
+function swapReason(visit, knowsCustomer, missingSkills) {
+    return [
         `Har ${skillNames(missingSkills)}`,
         visit.area && areaLabels[visit.area],
         knowsCustomer && 'kender kunden',
     ].filter(Boolean).join(', ');
-    const busy = displacedVisits.map(v => `${v.customerName} ${toTime(windowOf(v).start)}–${toTime(windowOf(v).end)}`);
-    return `${why}, men står på ${busy.join(' og ')}`;
 }
 
 // Et forslag afvises med en nøgle. Et almindeligt forslag: medarbejderens id. En ombytning:
@@ -389,7 +388,7 @@ function staffingRules({ employees, tasks, monthTasks, hourLimit }) {
             monthLabel: monthName(key),
             knowsCustomer,
             matchedSkills: missingSkills.map(s => s.name),
-            reason: swapReason(visit, knowsCustomer, missingSkills, displacedVisits),
+            reason: swapReason(visit, knowsCustomer, missingSkills),
         };
         return pickReplacements(displacedVisits, specialist).map(picks => ({
             ...swap,

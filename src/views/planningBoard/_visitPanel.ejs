@@ -121,13 +121,13 @@
 
             <%# Forslaget gemmes først, når planlæggeren godkender. Afvis viser det næstbedste. %>
             <% if (v.proposal && v.proposal.isSwap) { %>
-                <%# Ingen ledig har kompetencen: en, der har den, flyttes fra et besøg på samme tid, og en ledig overtager det %>
+                <%# Ingen ledig har kompetencen: en, der har den, tager besøget, og en ledig afløser på det besøg, vedkommende flyttes fra %>
                 <p class="pboard-panel-label">Forslag til <%= v.weekDayLong %> <%= timeRange %>: byt</p>
                 <div class="pboard-proposal is-swap">
                     <div class="pboard-swap-row">
                         <span class="avatar"><%= initials(v.proposal.fullName) %></span>
                         <span class="pboard-person-text">
-                            <strong><%= v.proposal.fullName %></strong>
+                            <strong><%= v.proposal.fullName %> tager dette besøg</strong>
                             <span><%= v.proposal.reason %></span>
                             <span class="pboard-proposal-facts"><%= hoursText(v.proposal.monthMinutes) %> t i <%= v.proposal.monthLabel %></span>
                         </span>
@@ -135,11 +135,11 @@
                     <ul class="pboard-swap-moves">
                         <% v.proposal.reassignments.forEach(r => { %>
                             <li>
-                                <span class="pboard-swap-from"><%- icon('arrow-right') %> Flyttes fra <strong><%= r.customerName %></strong> kl. <%= r.startTime %>–<%= r.endTime %></span>
+                                <span class="pboard-swap-from">Afløser hos <strong><%= r.customerName %></strong> · <%= r.startTime %>–<%= r.endTime %></span>
                                 <span class="pboard-swap-row">
                                     <span class="avatar"><%= initials(r.replacement.fullName) %></span>
                                     <span class="pboard-person-text">
-                                        <strong><%= r.replacement.fullName %> overtager</strong>
+                                        <strong><%= r.replacement.fullName %></strong>
                                         <span><%= r.replacement.reason %></span>
                                         <span class="pboard-proposal-facts"><%= hoursText(r.replacement.monthMinutes) %> t i <%= r.replacement.monthLabel %></span>
                                     </span>
