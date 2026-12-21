@@ -421,7 +421,7 @@ describe('ombytning, når ingen ledig har kompetencen', () => {
             matchedSkills: ['Vinduer'],
             monthMinutes: 120,
             monthLabel: 'december',
-            reason: 'Har Vinduer, men står på Hallens Butik 09:00–11:00',
+            reason: 'Har Vinduer',
             reassignments: [{
                 taskId: 't0',
                 customerName: 'Hallens Butik',
@@ -517,7 +517,7 @@ describe('ombytning, når ingen ledig har kompetencen', () => {
         const nyBo = { ...inArea(boWindows, 'ostsjaelland'), employment: { areas: ['ostsjaelland'], startDate: d('2026-12-08') } };
         expect(suggest(tasks, [inArea(anna, 'ostsjaelland'), nyBo]).proposal).toBeNull();
         expect(suggest(tasks, [inArea(anna, 'ostsjaelland'), inArea(boWindows, 'ostsjaelland')]).proposal)
-            .toMatchObject({ id: 'e2', reason: 'Har Vinduer, Østsjælland, men står på Hallens Butik 09:00–11:00' });
+            .toMatchObject({ id: 'e2', reason: 'Har Vinduer, Østsjælland' });
     });
 
     it('foreslår ikke et byt, der løfter den kompetente over timegrænsen', () => {
@@ -534,7 +534,7 @@ describe('ombytning, når ingen ledig har kompetencen', () => {
             target(),
         ];
         const { proposal, suggestedName } = suggest(tasks, [anna, boWindows]);
-        expect(proposal.reason).toBe('Har Vinduer, men står på Hallens Butik 09:00–10:00 og Café Lys 10:00–11:00');
+        expect(proposal.reason).toBe('Har Vinduer');
         expect(proposal.reassignments.map(r => [r.taskId, r.replacement.id])).toEqual([['t0', 'e1'], ['t2', 'e1']]);
         expect(suggestedName).toBe('Bo Berg (byt med Anna Holm)');
     });

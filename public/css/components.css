@@ -2554,7 +2554,7 @@ td.actions button,
     background: var(--ok-bg);
 }
 
-/* Ombytning: den kompetente medarbejder øverst, under det besøg, vedkommende forlader, og afløseren */
+/* Ombytning: den kompetente medarbejder øverst, under hvert besøg, vedkommende forlader, med afløseren */
 .pboard-proposal.is-swap {
     flex-direction: column;
     align-items: stretch;
@@ -2565,6 +2565,13 @@ td.actions button,
     display: flex;
     align-items: center;
     gap: 8px;
+}
+
+/* "<Navn> tager dette besøg" må ombryde, så rollen ikke klippes af */
+.pboard-proposal.is-swap > .pboard-swap-row .pboard-person-text strong {
+    overflow: visible;
+    white-space: normal;
+    overflow-wrap: anywhere;
 }
 
 .pboard-swap-moves {
@@ -2587,16 +2594,7 @@ td.actions button,
 }
 
 .pboard-swap-from {
-    display: flex;
-    align-items: center;
-    gap: 6px;
     font-size: 12px;
-}
-
-.pboard-swap-from .icon {
-    flex-shrink: 0;
-    width: 13px;
-    height: 13px;
 }
 
 .pboard-swap-actions {
