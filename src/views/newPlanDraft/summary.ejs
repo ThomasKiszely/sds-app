@@ -16,7 +16,11 @@
     const fmt = (n, d = 0) => Number(n || 0).toLocaleString('da-DK', { minimumFractionDigits: d, maximumFractionDigits: d });
     const dayKeys = Object.keys(daysLabels);
     const dayLetter = { monday: 'M', tuesday: 'T', wednesday: 'O', thursday: 'T', friday: 'F', saturday: 'L', sunday: 'S' };
-    const taskPrice = t => t.monthlyPrice > 0 ? fmt(t.monthlyPrice) + ' kr./md.' : fmt(t.pricePerOccurrence || 0) + ' kr. pr. gang';
+    const taskPrice = t => {
+        if (t.category === categoryTypes.consumables) return fmt(t.pricePerOccurrence || 0) + ' kr. pr. stk.';
+        if (t.monthlyPrice > 0) return fmt(t.monthlyPrice) + ' kr./md.';
+        return fmt(t.pricePerOccurrence || 0) + ' kr. pr. gang';
+    };
     const countLabel = (n, one, many) => n + ' ' + (n === 1 ? one : many);
 
     const roomTasksTemplates = (taskTemplates || []).filter(t => t.category !== 'consumables');
