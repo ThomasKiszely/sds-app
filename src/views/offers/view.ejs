@@ -38,7 +38,7 @@
         </div>
 
         <div class="offer-date">
-            <%= snapshot.customer.city ? snapshot.customer.city + "," : "" %>
+            <%= senderAddress.city ? senderAddress.city + "," : "" %>
             <%= offer.createdAt.toLocaleDateString("da-DK", { day: "numeric", month: "long", year: "numeric" }) %>
         </div>
     </div>
