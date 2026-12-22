@@ -10,7 +10,7 @@
         active: { label: 'Se plan', url: `/cleaningPlans/${building.planId}/view` },
         offerSent: { label: 'Se tilbud', url: `/offers/${building.offerId}/view` },
         draft: { label: 'Færdiggør plan', url: `/newPlan/${building.planId}/editor` },
-        noPlan: { label: 'Lav plan', url: `/newPlanDraft/customer?customerId=${customer._id}` },
+        noPlan: { label: 'Lav plan', url: `/newPlanDraft/customer?customerId=${customer._id}&locationId=${building.locationId}` },
     })[building.status];
 %>
 <table class="data-table responsive-table" style="margin-top: 0">

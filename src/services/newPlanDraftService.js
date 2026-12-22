@@ -17,6 +17,7 @@ const { paymentTerms, paymentTermLabels } = require("../utils/paymentTerms");
 const { terminationNotice, terminationNoticeLabels } = require("../utils/terminationNotice");
 const { calculateProgramCodeForRoom } = require("../utils/programCodeUtil");
 const { appliedDiscountPercent } = require("../utils/customerGroup");
+const { userError } = require("../utils/userError");
 
 
 // CENTRAL PRISBEREGNING — eneste sted i hele systemet
@@ -33,6 +34,18 @@ function priceAllTasks(draft) {
     });
 
     return draft;
+}
+
+
+function chooseLocation(draft, locations, wantedLocationId) {
+    const wantedLocation = locations.find(location => String(location._id) === String(wantedLocationId));
+    const onlyLocation = locations.length === 1 ? locations[0] : null;
+
+    draft.locationId = (wantedLocation || onlyLocation)?._id || null;
+}
+
+function requireLocation(draft) {
+    if (!draft.locationId) throw userError("Vælg en bygning, før du går videre", 400);
 }
 
 
@@ -739,6 +752,8 @@ function buildOffer(draft) {
 
 
 async function finalizePlan(draft) {
+    requireLocation(draft);
+
     const totals = calculateTotals({
         tasks: draft.tasks || [],
         discountPercent: appliedDiscountPercent(draft.discounts),
@@ -748,7 +763,7 @@ async function finalizePlan(draft) {
 
     const plan = await cleaningPlanService.createCleaningPlan({
         customerId: draft.customerId,
-        locationId: draft.locationId || null,
+        locationId: draft.locationId,
         name: draft.name || ("Rengøringsplan - " + (customer ? customer.customerName : "")),
         description: draft.description || "",
         roomNotes: draft.roomNotes || [],
@@ -792,6 +807,8 @@ function updateRoomNotes(draft, roomName, notesText) {
 
 
 module.exports = {
+    chooseLocation,
+    requireLocation,
     initDraft,
     generateRooms,
     generateDraftTasks,

@@ -7,11 +7,6 @@
 <% } else { %>
 
     <div class="location-picker-box">
-        <%
-            // AUTO-SELECT: hvis ingen valgt endnu, vælg første lokation
-            const autoSelected = selectedLocationId || (locations[0] && locations[0]._id);
-        %>
-
         <div class="filter-row">
             <select id="locationSelect"
                     name="locationId"
@@ -19,12 +14,13 @@
                     hx-post="/newPlanDraft/saveLocation"
                     hx-target="#nextStep"
                     hx-include="#locationSelect"
-                    hx-trigger="load, change"
+                    hx-trigger="<%= selectedLocationId ? 'load, change' : 'change' %>"
                     required>
 
+                <option value="" disabled <%= selectedLocationId ? "" : "selected" %>>Vælg bygning</option>
                 <% locations.forEach(l => { %>
                     <option value="<%= l._id %>"
-                            <%= (autoSelected && autoSelected.toString() === l._id.toString() ? "selected" : "") %>>
+                            <%= (String(selectedLocationId) === String(l._id) ? "selected" : "") %>>
                         <%= l.name %> (<%= l.address %>)
                     </option>
                 <% }) %>

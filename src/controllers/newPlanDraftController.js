@@ -45,9 +45,7 @@ async function customerLocations(req, res) {
 
     const locations = await locationService.getLocationsForCustomer(customerId);
 
-    if (locations.length === 1) {
-        req.session.planDraft.locationId = locations[0]._id;
-    }
+    newPlanDraftService.chooseLocation(req.session.planDraft, locations, req.session.planDraft.locationId);
 
     console.log("customerId from query:", req.query.customerId);
     console.log("customerId in session:", req.session.planDraft.customerId);
@@ -83,9 +81,7 @@ async function step1_customer(req, res) {
         req.session.planDraft.customerId = req.query.customerId;
         try {
             const locations = await locationService.getLocationsForCustomer(req.query.customerId);
-            if (locations && locations.length === 1) {
-                req.session.planDraft.locationId = locations[0]._id;
-            }
+            newPlanDraftService.chooseLocation(req.session.planDraft, locations, req.query.locationId);
         } catch (e) {
             console.error("Kunne ikke hente lokationer:", e.message);
         }
@@ -331,6 +327,7 @@ async function step6_offer(req, res) {
 // Tilbudskladden: priser fra draft'en plus kunde og bygning til overskriften
 async function renderOffer(req, res) {
     const draft = req.session.planDraft;
+    newPlanDraftService.requireLocation(draft);
     newPlanDraftService.priceAllTasks(draft);
 
     await newPlanDraftService.applyGroupDiscount(draft);

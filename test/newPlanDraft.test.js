@@ -237,6 +237,35 @@ describe('newPlanDraftService - draft manipulation', () => {
         expect(draft.operations.terminationNotice).toBe('currentMonthPlus1');
     });
 
+    it('vælger den bygning brugeren klikkede på', () => {
+        const draft = {};
+        newPlanDraftService.chooseLocation(draft, [{ _id: 'fabrik' }, { _id: 'lager-nord' }], 'lager-nord');
+        expect(draft.locationId).toBe('lager-nord');
+    });
+
+    it('gætter ikke på en bygning når kunden har flere', () => {
+        const draft = {};
+        newPlanDraftService.chooseLocation(draft, [{ _id: 'fabrik' }, { _id: 'lager-nord' }], undefined);
+        expect(draft.locationId).toBeNull();
+    });
+
+    it('glemmer bygningen når den tilhører en anden kunde', () => {
+        const draft = { locationId: 'fabrik' };
+        newPlanDraftService.chooseLocation(draft, [{ _id: 'kontor' }, { _id: 'butik' }], draft.locationId);
+        expect(draft.locationId).toBeNull();
+    });
+
+    it('vælger selv bygningen når kunden kun har én', () => {
+        const draft = {};
+        newPlanDraftService.chooseLocation(draft, [{ _id: 'fabrik' }], undefined);
+        expect(draft.locationId).toBe('fabrik');
+    });
+
+    it('afviser at oprette en plan uden bygning', async () => {
+        await expect(newPlanDraftService.finalizePlan({ customerId: 'cust-1', tasks: [] }))
+            .rejects.toMatchObject({ isUserError: true, message: 'Vælg en bygning, før du går videre' });
+    });
+
     it('customerLocations initialiserer draft i session hvis req.session.planDraft ikke findes', async () => {
         const newPlanDraftController = require('../src/controllers/newPlanDraftController');
         const customerService = require('../src/services/customerService');

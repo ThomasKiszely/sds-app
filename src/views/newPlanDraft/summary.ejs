@@ -70,7 +70,7 @@
 
     <% if (!effectiveIsEditing) { %>
         <!-- KUNDE- OG BYGNINGSVÆLGER -->
-        <section id="customerPickerPanel" class="card pb-picker <%= customer ? 'hidden' : '' %>">
+        <section id="customerPickerPanel" class="card pb-picker <%= customer && location ? 'hidden' : '' %>">
             <div class="pb-picker-head">
                 <h2 class="panel-title">Kunde og bygning</h2>
                 <% if (customer) { %>
