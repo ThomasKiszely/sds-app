@@ -1,5 +1,6 @@
 const locationRepo = require("../data/locationRepo");
 const customerRepo = require("../data/customerRepo");
+const customerGroupService = require("./customerGroupService");
 const { ensureExists } = require("../utils/userError");
 const { parseAddress } = require("../utils/addressUtil");
 
@@ -27,10 +28,13 @@ async function createLocation(customerId, data) {
     }
 
     // Opret lokation
-    return locationRepo.createLocation({
+    const location = await locationRepo.createLocation({
         customerId,
         ...data
     });
+    await customerGroupService.updateDraftsWithGroupDiscount(customerId);
+
+    return location;
 }
 
 async function getLocationById(id) {
@@ -66,7 +70,10 @@ async function deleteLocation(id) {
     const location = await locationRepo.getLocationById(id);
     ensureExists(location, "Lokation findes ikke", 404);
 
-    return locationRepo.deleteLocation(id);
+    const deletedLocation = await locationRepo.deleteLocation(id);
+    await customerGroupService.updateDraftsWithGroupDiscount(location.customerId);
+
+    return deletedLocation;
 }
 
 module.exports = {

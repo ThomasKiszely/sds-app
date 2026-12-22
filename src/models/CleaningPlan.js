@@ -41,6 +41,7 @@ const cleaningPlanSchema = new mongoose.Schema({
     // Prisberegning (beregnes ud fra CleaningTasks)
     subtotalBeforeDiscount: { type: Number, default: 0 },
     discountPercent: { type: Number, default: 0 },
+    groupDiscountPercent: { type: Number, default: 0 },
     discountAmount: { type: Number, default: 0 },
 
     environmentalFeePercent: { type: Number, required: true },

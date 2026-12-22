@@ -21,6 +21,7 @@ const { calculateTaskPrice, calculateTotals } = require("./priceService");
 const { assertEnvironmentalFee } = require("../utils/settingsGuard");
 const { calculateProgramCodeForRoom } = require("../utils/programCodeUtil");
 const { groupSdsTasksByRoom } = require("../utils/groupedUtil");
+const { appliedDiscountPercent } = require("../utils/customerGroup");
 
 /**
  * Byg Viewmodel til Editoren for en eksisterende CleaningPlan i DB
@@ -64,7 +65,11 @@ async function buildExistingPlanViewModel(planId) {
         return { ...plain, ...prices, _idx: idx };
     });
 
-    const discountPercent = plan.discountPercent || 0;
+    const discountPercent = appliedDiscountPercent(plan);
+    const discounts = {
+        discountPercent: plan.discountPercent || 0,
+        groupDiscountPercent: plan.groupDiscountPercent || 0
+    };
     const environmentalFeePercent = assertEnvironmentalFee(plan.environmentalFeePercent);
 
     const totals = calculateTotals({
@@ -169,7 +174,7 @@ async function buildExistingPlanViewModel(planId) {
             customerId: plan.customerId?._id || plan.customerId,
             locationId: plan.locationId?._id || plan.locationId,
             hourlyRate: plan.hourlyRate,
-            discounts: { discountPercent: plan.discountPercent || 0 },
+            discounts,
             environment: { environmentalFeePercent: plan.environmentalFeePercent },
             operations: {
                 paymentTerms: plan.paymentTerms,
@@ -192,7 +197,7 @@ async function buildExistingPlanViewModel(planId) {
         environmentalFeePercent: totals.environmentalFeePercent,
         environmentalFeeAmount: totals.environmentalFeeAmount,
         finalTotal: totals.total,
-        discounts: { discountPercent: plan.discountPercent || 0 },
+        discounts,
         environment: { environmentalFeePercent },
         operations: {
             paymentTerms: plan.paymentTerms,

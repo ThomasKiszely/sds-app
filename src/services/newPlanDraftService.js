@@ -16,6 +16,7 @@ const { units, unitsLabels } = require("../utils/unitEnum");
 const { paymentTerms, paymentTermLabels } = require("../utils/paymentTerms");
 const { terminationNotice, terminationNoticeLabels } = require("../utils/terminationNotice");
 const { calculateProgramCodeForRoom } = require("../utils/programCodeUtil");
+const { appliedDiscountPercent } = require("../utils/customerGroup");
 
 
 // CENTRAL PRISBEREGNING — eneste sted i hele systemet
@@ -449,7 +450,7 @@ async function buildEditorViewModel(draft, systemSettings, customer, location) {
     const roomTemplates = await roomTemplateService.getAllRoomTemplates();
     const taskTemplates = await cleaningTaskTemplateService.listTemplates();
 
-    const discountPercent = draft.discounts?.discountPercent || 0;
+    const discountPercent = appliedDiscountPercent(draft.discounts);
     const environmentalFeePercent = assertEnvironmentalFee(
         draft.environment?.environmentalFeePercent ?? systemSettings?.environmentalFee
     );
@@ -644,7 +645,7 @@ function buildTaskViewModel(draft) {
 
     const totals = calculateTotals({
         tasks,
-        discountPercent: draft.discounts?.discountPercent || 0,
+        discountPercent: appliedDiscountPercent(draft.discounts),
         environmentalFeePercent: draft.environment?.environmentalFeePercent
     });
 
@@ -705,10 +706,16 @@ function updateAdjustments(draft, body, systemSettings) {
 }
 
 
+async function applyGroupDiscount(draft) {
+    draft.discounts = draft.discounts || {};
+    draft.discounts.groupDiscountPercent = await customerService.getGroupDiscountPercent(draft.customerId);
+}
+
+
 function buildOffer(draft) {
     const totals = calculateTotals({
         tasks: draft.tasks || [],
-        discountPercent: draft.discounts?.discountPercent || 0,
+        discountPercent: appliedDiscountPercent(draft.discounts),
         environmentalFeePercent: draft.environment?.environmentalFeePercent
     });
 
@@ -734,7 +741,7 @@ function buildOffer(draft) {
 async function finalizePlan(draft) {
     const totals = calculateTotals({
         tasks: draft.tasks || [],
-        discountPercent: draft.discounts?.discountPercent || 0,
+        discountPercent: appliedDiscountPercent(draft.discounts),
         environmentalFeePercent: draft.environment?.environmentalFeePercent
     });
     const customer = await customerService.getCustomerById(draft.customerId);
@@ -748,7 +755,7 @@ async function finalizePlan(draft) {
         hourlyRate: draft.hourlyRate,
 
         subtotalBeforeDiscount: totals.subtotal,
-        discountPercent: totals.discountPercent,
+        discountPercent: draft.discounts?.discountPercent,
         discountAmount: totals.discountAmount,
         environmentalFeePercent: totals.environmentalFeePercent,
         environmentalFeeAmount: totals.environmentalFeeAmount,
@@ -802,6 +809,7 @@ module.exports = {
     getBundleForRoom,
     updateBundle,
     updateAdjustments,
+    applyGroupDiscount,
     buildOffer,
     finalizePlan,
     priceAllTasks,

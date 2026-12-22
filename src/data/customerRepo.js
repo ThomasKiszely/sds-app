@@ -10,10 +10,15 @@ async function getCustomerById(id) {
     return Customer.findOne({ _id: id, isDeleted: false });
 }
 
+async function getGroupDiscountPercent(id) {
+    const customer = await Customer.findOne({ _id: id, isDeleted: false }).select("+groupDiscountPercent");
+    return customer?.groupDiscountPercent ?? 0;
+}
+
 async function updateCustomer(id, data) {
     return Customer.findOneAndUpdate(
         { _id: id, isDeleted: false },
-        data,
+        { $set: data },
         { returnDocument: 'after', runValidators: true }
     );
 }
@@ -26,12 +31,14 @@ async function softDeleteCustomer(id) {
     );
 }
 
-async function listCustomers({ filter, search, sort, page, pageSize }) {
+async function listCustomers({ filter, search, sort, page, pageSize, buildingFilter, groupCustomerIds }) {
     const query = {};
 
     // Filter
     if (filter === "active") query.isDeleted = false;
     if (filter === "inactive") query.isDeleted = true;
+    if (buildingFilter === "groups") query._id = { $in: groupCustomerIds };
+    if (buildingFilter === "single") query._id = { $nin: groupCustomerIds };
 
     // Intelligent søgning (ét felt)
     if (search) {
@@ -94,6 +101,7 @@ async function findByCustomerNumber(customerNumber) {
 module.exports = {
     createCustomer,
     getCustomerById,
+    getGroupDiscountPercent,
     updateCustomer,
     softDeleteCustomer,
     listCustomers,

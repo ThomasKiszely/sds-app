@@ -1,5 +1,6 @@
 const locationService = require("../services/locationService");
 const customerService = require("../services/customerService");
+const customerGroupService = require("../services/customerGroupService");
 
 
 async function createLocation(req, res, next) {
@@ -13,7 +14,6 @@ async function createLocation(req, res, next) {
 
         // Hent kunden + alle lokationer igen
         const customer = await customerService.getCustomerById(customerId);
-        const locations = await locationService.getLocationsForCustomer(customerId);
 
         // Toast
         res.setHeader("HX-Trigger", JSON.stringify({ toast: "Lokation oprettet" }));
@@ -31,11 +31,7 @@ async function createLocation(req, res, next) {
         }
 
         // Render kundedetaljer med lokationer
-        return res.render("customers/details", {
-            customer,
-            locations,
-            user: req.session.user
-        });
+        return res.render("customers/details", await customerGroupService.getCustomerPage(customerId, req.session.user));
 
     } catch (error) {
         if (error.isUserError) {

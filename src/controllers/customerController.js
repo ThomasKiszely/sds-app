@@ -1,4 +1,5 @@
 const customerService = require("../services/customerService");
+const customerGroupService = require("../services/customerGroupService");
 const cleaningPlanService = require("../services/cleaningPlanService");
 const locationService = require("../services/locationService");
 const contractService = require("../services/contractService");
@@ -11,9 +12,11 @@ function renderCustomerList(req, res, customers, total) {
     const sort = req.query.sort || "name";
     const page = Number(req.query.page) || 1;
     const pageSize = 20;
+    const buildingFilter = req.query.buildingFilter || "all";
 
     return res.render("customers/list", {
         customers,
+        buildingFilter,
         user: req.session.user,
         filter,
         search,
@@ -49,16 +52,13 @@ async function getCustomer(req, res, next) {
 
 async function updateCustomer(req, res, next) {
     try {
-        const updated = await customerService.updateCustomer(req.params.id, req.body);
+        await customerService.updateCustomer(req.params.id, req.body);
 
         // HTMX toast
         res.setHeader("HX-Trigger", JSON.stringify({ toast: "Kunde opdateret" }));
 
         // Render kundedetaljer
-        return res.render("customers/details", {
-            customer: updated,
-            user: req.session.user
-        });
+        return res.render("customers/details", await customerGroupService.getCustomerPage(req.params.id, req.session.user));
 
     } catch (error) {
         if (error.isUserError) {
@@ -150,7 +150,8 @@ async function listCustomers(req, res, next) {
             search,
             sort,
             page,
-            pageSize
+            pageSize,
+            req.query.buildingFilter
         );
 
         return renderCustomerList(req, res, customers, total);
@@ -164,16 +165,18 @@ async function listCustomers(req, res, next) {
 
 async function customerDetails(req, res, next) {
     try {
-        const customerId = req.params.id;
+        return res.render("customers/details", await customerGroupService.getCustomerPage(req.params.id, req.session.user));
+    } catch (error) {
+        next(error);
+    }
+}
 
-        const customer = await customerService.getCustomerById(customerId);
-        const locations = await locationService.getLocationsForCustomer(customerId);
+async function updateGroupDiscount(req, res, next) {
+    try {
+        await customerGroupService.updateGroupDiscount(req.params.id, req.body.groupDiscountPercent);
 
-        return res.render("customers/details", {
-            customer,
-            locations,
-            user: req.session.user
-        });
+        res.setHeader("HX-Trigger", JSON.stringify({ toast: "Grupperabat gemt" }));
+        return res.render("customers/details", await customerGroupService.getCustomerPage(req.params.id, req.session.user));
     } catch (error) {
         next(error);
     }
@@ -273,6 +276,7 @@ module.exports = {
     createCustomer,
     getCustomer,
     updateCustomer,
+    updateGroupDiscount,
     deleteCustomer,
     reactivateCustomer,
 

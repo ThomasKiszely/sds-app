@@ -166,6 +166,7 @@ async function step4_summary(req, res) {
         }
     }
 
+    await newPlanDraftService.applyGroupDiscount(draft);
     const vm = await newPlanDraftService.buildEditorViewModel(draft, systemSettings, customer, location);
 
     return res.render("newPlanDraft/summary", vm);
@@ -332,6 +333,7 @@ async function renderOffer(req, res) {
     const draft = req.session.planDraft;
     newPlanDraftService.priceAllTasks(draft);
 
+    await newPlanDraftService.applyGroupDiscount(draft);
     const vm = newPlanDraftService.buildOffer(draft);
 
     vm.customer = null;
@@ -358,7 +360,6 @@ async function finalizePlan(req, res) {
 
     // 2. Opret offer baseret på cleaningPlan
     const offer = await offerService.createOffer(plan._id, {
-        discountPercent: draft.discounts?.discountPercent ?? 0,
         environmentalFeePercent: draft.environment?.environmentalFeePercent,
         paymentTerms: draft.operations?.paymentTerms,
         terminationNotice: draft.operations?.terminationNotice,

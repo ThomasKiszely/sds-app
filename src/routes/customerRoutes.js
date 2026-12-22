@@ -7,6 +7,8 @@ const { lookupLimiter } = require('../middlewares/lookupLimiter');
 const { validateObjectId } = require("../middlewares/validateObjectId");
 const { requireRole } = require("../middlewares/requireRole");
 const { roleGroups } = require("../utils/userRoles");
+const { requireAdmin } = require("../middlewares/requireAdmin");
+const { validateGroupDiscount } = require("../middlewares/validateGroupDiscount");
 
 // Planner må kun læse kunder og deres planer. Ændringer og oprettelse kræver salg.
 const requireSales = requireRole(...roleGroups.sales);
@@ -71,6 +73,14 @@ router.patch('/:id',
     requireSales,
     validateObjectId("id"),
     customerController.updateCustomer
+);
+
+// UPDATE GROUP DISCOUNT
+router.patch('/:id/group-discount',
+    requireAdmin,
+    validateObjectId("id"),
+    validateGroupDiscount,
+    customerController.updateGroupDiscount
 );
 
 // CREATE CUSTOMER (API)

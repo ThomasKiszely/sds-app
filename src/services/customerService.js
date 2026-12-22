@@ -3,11 +3,14 @@ const planRepo = require("../data/cleaningPlanRepo");
 const { validateCVR } = require("../utils/validateCVR");
 const { validateCustomerNumber } = require("../utils/validateCustomerNumber");
 const { userError, ensureExists } = require("../utils/userError");
+const { isCustomerGroup } = require("../utils/customerGroup");
 
 const locationRepo = require("../data/locationRepo");
 const { normalizeAddress, hasZipAndCity, ADDRESS_FORMAT_MESSAGE } = require("../utils/addressUtil");
 
 async function createCustomer(data) {
+    delete data.groupDiscountPercent;
+
     // Trim
     data.customerNumber = data.customerNumber?.trim();
     data.customerName = data.customerName.trim();
@@ -57,7 +60,16 @@ async function getCustomerById(id) {
     return customer.toObject();
 }
 
+async function getGroupDiscountPercent(customerId) {
+    if (!customerId) return 0;
+
+    const locations = await locationRepo.getLocationsForCustomer(customerId);
+    return isCustomerGroup(locations.length) ? customerRepo.getGroupDiscountPercent(customerId) : 0;
+}
+
 async function updateCustomer(id, data) {
+    delete data.groupDiscountPercent;
+
     const customer = await customerRepo.getCustomerById(id);
     ensureExists(customer, "Kunde findes ikke", 404);
 
@@ -85,21 +97,27 @@ async function deleteCustomer(id) {
     await customerRepo.softDeleteCustomer(id);
 }
 
-async function listCustomers(filter, search, sort, page, pageSize, city, zip, contact, notes) {
+async function listCustomers(filter, search, sort, page, pageSize, buildingFilter = "all") {
+    const buildingCounts = await locationRepo.countBuildingsPerCustomer();
+    const buildingCountOf = (customerId) => buildingCounts.get(String(customerId)) || 0;
+    const groupCustomerIds = [...buildingCounts.keys()].filter(id => isCustomerGroup(buildingCountOf(id)));
+
     const { customers, total } = await customerRepo.listCustomers({
         filter,
         search,
         sort,
         page,
         pageSize,
-        city,
-        zip,
-        contact,
-        notes
+        buildingFilter,
+        groupCustomerIds
     });
 
     return {
-        customers: customers.map(c => c.toObject()),
+        customers: customers.map(customer => ({
+            ...customer.toObject(),
+            buildingCount: buildingCountOf(customer._id),
+            isGroup: isCustomerGroup(buildingCountOf(customer._id))
+        })),
         total
     };
 }
@@ -131,6 +149,7 @@ async function searchCustomers(search) {
 module.exports = {
     createCustomer,
     getCustomerById,
+    getGroupDiscountPercent,
     updateCustomer,
     deleteCustomer,
     listCustomers,
