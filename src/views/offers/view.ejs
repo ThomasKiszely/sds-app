@@ -19,6 +19,12 @@
             Sendt: <%= offer.updatedAt.toLocaleDateString("da-DK") %>
         </p>
 
+    <% } else if (offer.status === "expired") { %>
+        <p class="offer-status offer-status-draft">
+            <strong>Tilbuddet er lukket</strong><br>
+            Der er lavet et nyt tilbud, så kunden kan ikke længere acceptere dette.
+        </p>
+
     <% } else { %>
         <p class="offer-status offer-status-draft">
             <strong>Tilbud oprettet</strong><br>
@@ -159,9 +165,11 @@
 
     <!-- DOWNLOAD -->
     <div class="offer-downloads">
-        <a href="/offers/<%= offer._id %>/pdf" class="button-link" target="_blank">
-            Download tilbud (PDF)
-        </a>
+        <% if (offer.status !== "expired") { %>
+            <a href="/offers/<%= offer._id %>/pdf" class="button-link" target="_blank">
+                Download tilbud (PDF)
+            </a>
+        <% } %>
 
         <a href="/cleaningPlans/<%= offer.planId %>/planPdf" class="button-link" target="_blank">
             Download rengøringsplan (PDF)

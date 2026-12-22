@@ -1,0 +1,48 @@
+<article class="standard offer-document">
+    <button type="button" class="back-link" hx-get="/customers/<%= groupOffer.customerId %>/details" hx-target="#content"><%- icon('arrow-left') %> Kunde</button>
+
+    <div class="offer-document-logo-row">
+        <img class="offer-document-logo" src="/images/sds-logo-red.png" alt="SDS logo">
+    </div>
+
+    <% if (groupOffer.status === 'accepted') { %>
+        <p class="offer-status offer-status-accepted"><strong>Samlet tilbud accepteret</strong></p>
+    <% } else if (groupOffer.status === 'closed') { %>
+        <p class="offer-status offer-status-draft">
+            <strong>Tilbuddet er lukket</strong><br>
+            Der er lavet et nyt tilbud, så kunden kan ikke længere acceptere dette.
+        </p>
+    <% } else if (groupOffer.status === 'timedOut') { %>
+        <p class="offer-status offer-status-draft">
+            <strong>Tilbuddet er udløbet</strong><br>
+            Lav et nyt samlet tilbud, hvis kunden stadig er interesseret.
+        </p>
+    <% } else { %>
+        <p class="offer-status offer-status-sent">
+            <strong>Samlet tilbud oprettet</strong><br>
+            Download PDF'en, og send den til kunden.
+        </p>
+    <% } %>
+
+    <%- include('partials/groupOfferBody', { groupOffer, senderAddress, showAcceptLink: false }) %>
+
+    <hr>
+
+    <section>
+        <h3>Rengøringsplaner (PDF)</h3>
+        <ul>
+            <% groupOffer.buildings.forEach(building => { %>
+                <li><a href="/cleaningPlans/<%= building.planId %>/planPdf" target="_blank"><%= building.name %></a></li>
+            <% }) %>
+        </ul>
+    </section>
+
+    <div class="offer-downloads">
+        <% if (groupOffer.canDownload) { %>
+            <a href="/offers/group/<%= groupOffer.groupId %>/pdf" class="button-link" target="_blank">Download samlet tilbud (PDF)</a>
+        <% } %>
+        <% if (groupOffer.status !== 'accepted') { %>
+            <button type="button" hx-get="/customers/<%= groupOffer.customerId %>/group-offer" hx-target="#content">Lav nyt samlet tilbud</button>
+        <% } %>
+    </div>
+</article>

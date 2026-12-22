@@ -22,9 +22,9 @@ async function findOneByPlanId(planId) {
 
 
 
-async function deactivateContractsForPlan(planId) {
+async function deactivateOtherContractsForPlan(planId, contractId) {
     return Contract.updateMany(
-        { planId },
+        { planId, _id: { $ne: contractId } },
         { isActive: false }
     );
 }
@@ -34,6 +34,6 @@ module.exports = {
     findById,
     findByCustomerId,
     findByPlanId,
-    deactivateContractsForPlan,
+    deactivateOtherContractsForPlan,
     findOneByPlanId
 };

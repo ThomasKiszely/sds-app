@@ -13,6 +13,8 @@ async function pdfOffer(req, res, next) {
         let offer = await offerService.getOfferById(offerId);
         if (!offer) return res.status(404).send("Tilbud ikke fundet");
 
+        if (offer.groupId) return res.redirect(`/offers/group/${offer.groupId}/pdf`);
+
         if (offer.status === "draft") {
             await offerService.sendOffer(offerId);
             offer = await offerService.getOfferById(offerId);
@@ -46,6 +48,17 @@ async function viewOffer(req, res, next) {
     try {
         const offer = await offerService.getOfferById(req.params.id);
         if (!offer) return res.status(404).send("Tilbud ikke fundet");
+
+        // Tilbuddet er en del af et samlet tilbud, så vis det hele
+        if (offer.groupId) {
+            res.setHeader("HX-Location", JSON.stringify({
+                path: `/offers/group/${offer.groupId}/view`,
+                target: "#content",
+                swap: "innerHTML"
+            }));
+
+            return res.status(200).end();
+        }
 
         const plan = await cleaningPlanService.findCleaningPlanById(offer.planId);
 
@@ -105,12 +118,13 @@ async function createOfferForPlan(req, res, next) {
 }
 
 
+// Et tilbud i en gruppe kan kun accepteres samlet (se groupOfferController)
 async function acceptView(req, res, next) {
     try {
         const offer = await offerService.getOfferById(req.params.id);
         if (!offer) return res.status(404).send("Tilbud ikke fundet");
 
-        if (!offer.signatureToken || offer.signatureToken !== req.query.token) {
+        if (offer.groupId || !offer.signatureToken || offer.signatureToken !== req.query.token) {
             return res.status(403).render("offers/invalid");
         }
 
@@ -138,7 +152,7 @@ async function acceptOffer(req, res, next) {
             return next({ isUserError: true, message: "Tilbud findes ikke" });
         }
 
-        if (!offer.signatureToken || offer.signatureToken !== req.query.token) {
+        if (offer.groupId || !offer.signatureToken || offer.signatureToken !== req.query.token) {
             return res.status(403).render("offers/invalid");
         }
 
@@ -164,7 +178,7 @@ async function acceptOffer(req, res, next) {
 
         await contractService.generateContract({
             planId: updatedOffer.planId,
-            offerId: updatedOffer._id,
+            acceptedOfferId: updatedOffer._id,
             generatedBy: "system"
         });
 

@@ -7,16 +7,19 @@ const { parseAddress } = require("../utils/addressUtil");
 // -----------------------------------------------------
 // GENERATE CONTRACT (snapshot + DB record)
 // -----------------------------------------------------
-async function generateContract({ planId, generatedBy = "system" }) {
+// acceptedOfferId sendes med, når kunden accepterer. Kontrakten får så tilbuddets id,
+// så en accept, der bliver gentaget, aldrig kan give to kontrakter.
+async function generateContract({ planId, acceptedOfferId = null, generatedBy = "system" }) {
+    const existing = acceptedOfferId ? await contractRepo.findById(acceptedOfferId) : null;
+    if (existing) return existing;
 
     const plan = await cleaningPlanRepo.findByIdWithCustomer(planId);
     if (!plan) throw new Error("Plan findes ikke");
 
-    if (!plan.offerId) {
+    const offerId = acceptedOfferId || plan.offerId;
+    if (!offerId) {
         throw new Error("Planen har ikke et tilbud – kan ikke oprette kontrakt");
     }
-
-    const offerId = plan.offerId;
 
     const offer = await offerService.getOfferById(offerId);
     if (!offer) throw new Error("Tilbud findes ikke");
@@ -60,9 +63,8 @@ async function generateContract({ planId, generatedBy = "system" }) {
         acceptedByEmail: offer.acceptedByEmail || null
     };
 
-    await contractRepo.deactivateContractsForPlan(planId);
-
-    const contract = await contractRepo.create({
+    const contract = await createOnce({
+        ...(acceptedOfferId && { _id: acceptedOfferId }),
         customerId: customer._id,
         planId,
         offerId,
@@ -72,8 +74,20 @@ async function generateContract({ planId, generatedBy = "system" }) {
         terminationNotice: offer.terminationNotice,
         isActive: true
     });
+    await contractRepo.deactivateOtherContractsForPlan(planId, contract._id);
 
     return contract;
+}
+
+async function createOnce(contractData) {
+    try {
+        return await contractRepo.create(contractData);
+    } catch (error) {
+        const isAlreadyCreated = error.code === 11000 && contractData._id;
+        if (!isAlreadyCreated) throw error;
+
+        return contractRepo.findById(contractData._id);
+    }
 }
 
 

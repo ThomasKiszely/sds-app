@@ -1,0 +1,60 @@
+<%
+    const { buildings, customer, sender, totals } = groupOffer;
+    const terms = [groupOffer.paymentTermsLabel, groupOffer.terminationNoticeLabel ? groupOffer.terminationNoticeLabel + 's opsigelse' : null].filter(Boolean);
+    const validTo = groupOffer.validTo
+        ? new Date(groupOffer.validTo).toLocaleDateString('da-DK', { day: 'numeric', month: 'long' })
+        : null;
+%>
+<!DOCTYPE html>
+<html lang="da">
+<head>
+    <%- include('partials/publicHead') %>
+    <title>Acceptér samlet tilbud – SDS</title>
+</head>
+
+<body>
+<%- include('partials/publicHeader') %>
+
+<main id="content" class="public-wrap">
+    <article class="public-card offer-accept-page">
+        <h1>Acceptér samlet tilbud</h1>
+        <p class="page-sub" style="margin-bottom: 16px">
+            Tilbud<%= sender.fullName ? ' fra ' + sender.fullName : '' %> til <%= customer.name %>. Det er også vedhæftet mailen som PDF.
+        </p>
+
+        <div class="list" style="margin-bottom: 16px">
+            <% buildings.forEach(building => { %>
+                <div class="list-row">
+                    <div class="list-row-main">
+                        <div class="list-row-title"><%= building.name %></div>
+                        <div class="list-row-sub"><%= building.address %></div>
+                    </div>
+                    <span style="white-space: nowrap"><%= kr(building.monthlyPrice, 2) %></span>
+                </div>
+            <% }) %>
+            <div class="list-row" style="display: block; padding: 14px">
+                <div class="stat-label">Samlet pris pr. måned, ekskl. moms</div>
+                <div class="big-number"><%= kr(totals.monthlyPrice, 2) %></div>
+                <% if (terms.length) { %><div class="list-row-sub"><%= terms.join(' · ') %></div><% } %>
+            </div>
+        </div>
+
+        <form method="POST">
+            <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+
+            <label for="name">Dit navn</label>
+            <input type="text" id="name" name="name" autocomplete="name" required>
+
+            <label for="email">Din e-mail</label>
+            <input type="email" id="email" name="email" autocomplete="email" required>
+
+            <button type="submit" class="btn-large"><%- icon('check') %> Acceptér hele tilbuddet</button>
+        </form>
+
+        <p class="muted" style="font-size: 12px; text-align: center; margin-top: 14px">
+            Du accepterer tilbuddet for alle bygningerne på én gang. Derefter bliver rengøringsplanerne aktive, og SDS kontakter dig om opstart.<% if (validTo) { %> Linket virker til <%= validTo %>.<% } %>
+        </p>
+    </article>
+</main>
+</body>
+</html>

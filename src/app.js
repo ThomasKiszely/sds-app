@@ -123,7 +123,7 @@ const acceptLimiter = rateLimit({
     legacyHeaders: false,
     keyGenerator: ipKeyGenerator
 });
-app.use("/offers/:id/accept", acceptLimiter);
+app.use(["/offers/:id/accept", "/offers/group/:groupId/accept"], acceptLimiter);
 
 const loginLimiter = rateLimit({
     windowMs: 60 * 1000,

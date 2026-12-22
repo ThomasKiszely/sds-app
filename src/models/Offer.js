@@ -17,6 +17,12 @@ const offerSchema = new mongoose.Schema({
         required: true
     },
 
+    // Tilbud med samme groupId er ét samlet tilbud på flere bygninger
+    groupId: {
+        type: mongoose.Schema.Types.ObjectId,
+        default: null
+    },
+
     // Snapshot af CleaningPlan + CleaningTasks
     snapshot: {
         type: mongoose.Schema.Types.Mixed,   // ← VIGTIGT: tillader nested objekter

@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+    <meta charset="UTF-8">
+    <title>Samlet tilbud</title>
+    <style>
+        * { box-sizing: border-box; }
+
+        body {
+            font-family: Calibri, Arial, sans-serif;
+            font-size: 11pt;
+            line-height: 1.5;
+            color: #1a1a1a;
+            margin: 0;
+        }
+
+        p { margin: 0 0 10pt; }
+
+        .offer-top-line {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            margin-bottom: 20pt;
+        }
+
+        .offer-recipient div { margin-bottom: 1pt; }
+
+        .group-offer-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 4pt 0 14pt;
+            font-size: 10pt;
+        }
+
+        .group-offer-table th,
+        .group-offer-table td {
+            padding: 6pt 8pt 6pt 0;
+            text-align: left;
+            vertical-align: top;
+            border-bottom: 1px solid #ccc;
+        }
+
+        .group-offer-table .num {
+            padding-right: 0;
+            padding-left: 8pt;
+            text-align: right;
+            white-space: nowrap;
+        }
+
+        .group-offer-table tr { break-inside: avoid; }
+
+        /* Samlet pris står kun til sidst, ikke nederst på hver side */
+        .group-offer-table tfoot { display: table-row-group; }
+
+        .group-offer-table tfoot td {
+            font-weight: bold;
+            border-bottom: 2px solid #000;
+        }
+
+        .group-offer-list ul {
+            margin: 2pt 0 10pt;
+            padding-left: 16pt;
+        }
+
+        .group-offer-list li { margin-bottom: 3pt; }
+
+        .offer-closing-note { font-weight: bold; }
+
+        .offer-accept-box {
+            margin: 16pt 0;
+            padding: 10pt 14pt;
+            border: 1px solid #000;
+            border-radius: 4px;
+            break-inside: avoid;
+        }
+
+        .offer-accept-box p { margin: 0 0 4pt; }
+
+        .offer-accept-box a {
+            color: #000;
+            word-break: break-all;
+        }
+
+        .offer-signoff { break-inside: avoid; }
+        .offer-signoff strong { display: block; }
+    </style>
+</head>
+<body>
+<%- include('partials/groupOfferBody', { groupOffer, senderAddress, kr, showAcceptLink: true }) %>
+</body>
+</html>

@@ -3,6 +3,7 @@ const path = require("path");
 const fs = require("fs");
 const puppeteer = require("puppeteer");
 const { parseAddress } = require("../utils/addressUtil");
+const { kr } = require("../utils/viewHelpers");
 
 const logoDataUri = "data:image/png;base64," +
     fs.readFileSync(path.join(__dirname, "../../public/images/sds-logo-red.png")).toString("base64");
@@ -79,6 +80,31 @@ async function generateOfferPdf(offer) {
     return pdfBuffer;
 }
 
+async function generateGroupOfferPdf(groupOffer) {
+    const templatePath = path.join(__dirname, "../views/offers/groupOfferPdf.ejs");
+    const { sender } = groupOffer;
+    const senderAddress = parseAddress(sender.address || DEFAULT_SENDER_ADDRESS);
+
+    const html = await ejs.renderFile(templatePath, { groupOffer, senderAddress, kr });
+
+    const browser = await puppeteer.launch({
+        headless: "new",
+        args: ["--no-sandbox", "--disable-setuid-sandbox"]
+    });
+
+    try {
+        const page = await browser.newPage();
+        await page.setContent(html, { waitUntil: "domcontentloaded" });
+
+        return await page.pdf(buildBrandedPdfOptions({
+            address: sender.address,
+            phoneNumber: sender.phoneNumber
+        }));
+    } finally {
+        await browser.close();
+    }
+}
+
 async function generateContractPdf(contract) {
     const templatePath = path.join(__dirname, "../views/contracts/pdf/contractPdf.ejs");
 
@@ -131,6 +157,7 @@ async function generatePlanPdf(data) {
 
 module.exports = {
     generateOfferPdf,
+    generateGroupOfferPdf,
     generateContractPdf,
     generatePlanPdf
 };

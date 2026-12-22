@@ -15,7 +15,6 @@ async function generateContract(req, res, next) {
 
         const contract = await contractService.generateContract({
             planId,
-            offerId: null,
             generatedBy: req.session.user?.userName || "admin"
         });
 
