@@ -32,7 +32,7 @@ async function createLocation(customerId, data) {
         customerId,
         ...data
     });
-    await customerGroupService.updateDraftsWithGroupDiscount(customerId);
+    await customerGroupService.updatePlansWithGroupDiscount(customerId);
 
     return location;
 }
@@ -71,7 +71,7 @@ async function deleteLocation(id) {
     ensureExists(location, "Lokation findes ikke", 404);
 
     const deletedLocation = await locationRepo.deleteLocation(id);
-    await customerGroupService.updateDraftsWithGroupDiscount(location.customerId);
+    await customerGroupService.updatePlansWithGroupDiscount(location.customerId);
 
     return deletedLocation;
 }

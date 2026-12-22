@@ -22,6 +22,15 @@ function planStatus(plan) {
     return buildingStatus.draft;
 }
 
+function shouldGetGroupDiscount(plan, groupDiscountPercent) {
+    const currentDiscount = appliedDiscountPercent(plan);
+    const newDiscount = appliedDiscountPercent({ discountPercent: plan.discountPercent, groupDiscountPercent });
+    const becomesCheaper = newDiscount > currentDiscount;
+
+    const status = planStatus(plan);
+    return status === buildingStatus.draft || (status === buildingStatus.active && becomesCheaper);
+}
+
 function findCurrentPlans(plansNewestFirst) {
     const plansWithStatus = (status) => plansNewestFirst.filter(plan => planStatus(plan) === status);
 
@@ -40,5 +49,6 @@ module.exports = {
     isCustomerGroup,
     appliedDiscountPercent,
     planStatus,
+    shouldGetGroupDiscount,
     findCurrentPlans,
 };

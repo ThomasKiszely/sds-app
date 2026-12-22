@@ -116,7 +116,7 @@ describe('postnummer på lokationen', () => {
 
     it('udleder postnummeret af adressen, når en lokation oprettes', async () => {
         vi.spyOn(customerRepo, 'getCustomerById').mockResolvedValue({ _id: 'c1' });
-        vi.spyOn(customerGroupService, 'updateDraftsWithGroupDiscount').mockResolvedValue();
+        vi.spyOn(customerGroupService, 'updatePlansWithGroupDiscount').mockResolvedValue();
         const create = vi.spyOn(locationRepo, 'createLocation').mockResolvedValue({});
 
         await locationService.createLocation('c1', { name: 'Hovedkontor', address: ' Algade 1, 4000 Roskilde ' });
@@ -153,7 +153,7 @@ describe('postnummer på lokationen', () => {
 
     it('bruger adressens postnummer frem for et sendt postnummer', async () => {
         vi.spyOn(customerRepo, 'getCustomerById').mockResolvedValue({ _id: 'c1' });
-        vi.spyOn(customerGroupService, 'updateDraftsWithGroupDiscount').mockResolvedValue();
+        vi.spyOn(customerGroupService, 'updatePlansWithGroupDiscount').mockResolvedValue();
         const create = vi.spyOn(locationRepo, 'createLocation').mockResolvedValue({});
 
         await locationService.createLocation('c1', { name: 'Hovedkontor', address: 'Algade 1, 4000 Roskilde', postalCode: '9000' });

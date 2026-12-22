@@ -59,10 +59,7 @@ async function updateLocation(req, res, next) {
 
         res.setHeader("HX-Trigger", JSON.stringify({ toast: "Lokation opdateret" }));
 
-        return res.render("locations/details", {
-            location: updated,
-            user: req.session.user
-        });
+        return res.render("locations/details", await customerGroupService.getBuildingPage(updated, req.session.user));
 
     } catch (error) {
         if (error.isUserError) {
@@ -158,10 +155,7 @@ async function locationDetails(req, res, next) {
     try {
         const location = await locationService.getLocationById(req.params.id);
 
-        return res.render("locations/details", {
-            location,
-            user: req.session.user
-        });
+        return res.render("locations/details", await customerGroupService.getBuildingPage(location, req.session.user));
     } catch (error) {
         next(error);
     }

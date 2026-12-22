@@ -1,3 +1,11 @@
+<%
+    const planAction = building && {
+        active: { label: 'Rediger plan', url: `/newPlan/${building.planId}/editor` },
+        offerSent: { label: 'Se tilbud', url: `/offers/${building.offerId}/view` },
+        draft: { label: 'Færdiggør plan', url: `/newPlan/${building.planId}/editor` },
+        noPlan: { label: 'Lav plan', url: `/newPlanDraft/customer?customerId=${location.customerId}&locationId=${location._id}` },
+    }[building.status];
+%>
 <article class="standard location-details-page">
     <h1>Lokationsdetaljer</h1>
 
@@ -11,6 +19,10 @@
 
     <nav class="nav-group">
         <% if (canSell(user)) { %>
+            <button type="button" class="btn-primary" hx-get="<%= planAction.url %>" hx-target="#content">
+                <%= planAction.label %>
+            </button>
+
             <button hx-get="/locations/<%= location._id %>/edit" hx-target="#content">
                 Rediger lokation
             </button>

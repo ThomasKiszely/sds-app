@@ -6,6 +6,8 @@ const cleaningTaskRepo = require('../src/data/cleaningTaskRepo');
 const customerService = require('../src/services/customerService');
 const cleaningPlanService = require('../src/services/cleaningPlanService');
 const customerGroupService = require('../src/services/customerGroupService');
+const offerRepo = require('../src/data/offerRepo');
+const offerService = require('../src/services/offerService');
 const locationService = require('../src/services/locationService');
 const { appliedDiscountPercent, planStatus, findCurrentPlans } = require('../src/utils/customerGroup');
 const { validateGroupDiscount } = require('../src/middlewares/validateGroupDiscount');
@@ -66,14 +68,67 @@ describe('grupperabat', () => {
         expect(page.overview).toBeNull();
     });
 
-    it('retter kun kladder, når admin ændrer rabatten', async () => {
+    it('viser bygningens nuværende plan på bygningens side', async () => {
+        cleaningPlanRepo.findByLocationIds.mockResolvedValue([activePlan]);
+
+        const { building } = await customerGroupService.getBuildingPage(headOffice, { role: 'seller' });
+
+        expect(building).toMatchObject({ status: 'active', planId: 'plan-1' });
+    });
+
+    it('giver ikke planner planens pris på bygningens side', async () => {
+        const { building } = await customerGroupService.getBuildingPage(headOffice, { role: 'planner' });
+
+        expect(building).toBeNull();
+    });
+
+    it('giver både aktive aftaler og kladder en højere rabat', async () => {
         customerRepo.getGroupDiscountPercent.mockResolvedValue(10);
 
         await customerGroupService.updateGroupDiscount('customer-1', 10);
 
         expect(customerRepo.updateCustomer).toHaveBeenCalledWith('customer-1', { groupDiscountPercent: 10 });
-        expect(cleaningPlanRepo.updateById.mock.calls).toEqual([['plan-2', { groupDiscountPercent: 10 }]]);
-        expect(cleaningPlanService.recalculatePlanTotal.mock.calls).toEqual([['plan-2']]);
+        expect(cleaningPlanRepo.updateById.mock.calls).toEqual([
+            ['plan-1', { groupDiscountPercent: 10 }],
+            ['plan-2', { groupDiscountPercent: 10 }],
+        ]);
+        expect(cleaningPlanService.recalculatePlanTotal.mock.calls).toEqual([['plan-1'], ['plan-2']]);
+    });
+
+    it.each([0, 6])('lader aktive aftaler beholde deres pris, når rabatten sænkes til %s %', async (percent) => {
+        customerRepo.getGroupDiscountPercent.mockResolvedValue(percent);
+
+        await customerGroupService.updateGroupDiscount('customer-1', percent);
+
+        expect(cleaningPlanRepo.updateById.mock.calls).toEqual([['plan-2', { groupDiscountPercent: percent }]]);
+    });
+
+    it('gør ikke en aktiv aftale dyrere, når dens egen rabat er højere', async () => {
+        const planWithBetterDiscount = { ...activePlan, discountPercent: 12, groupDiscountPercent: 0 };
+        cleaningPlanRepo.findByLocationIds.mockResolvedValue([planWithBetterDiscount]);
+
+        await customerGroupService.updateGroupDiscount('customer-1', 8);
+
+        expect(cleaningPlanRepo.updateById).not.toHaveBeenCalled();
+    });
+
+    it('lader et sendt tilbud beholde sin pris', async () => {
+        const sentPlan = { ...activePlan, isActive: false, groupDiscountPercent: 0 };
+        cleaningPlanRepo.findByLocationIds.mockResolvedValue([sentPlan]);
+
+        await customerGroupService.updateGroupDiscount('customer-1', 8);
+
+        expect(cleaningPlanRepo.updateById).not.toHaveBeenCalled();
+    });
+
+    it('giver et ældre tilbud grupperabatten, når kunden accepterer', async () => {
+        vi.spyOn(offerRepo, 'findById').mockResolvedValue({ status: 'sent', planId: 'plan-1', customerId: 'customer-1' });
+        vi.spyOn(offerRepo, 'update').mockResolvedValue({});
+        cleaningPlanRepo.findByLocationIds.mockResolvedValue([{ ...activePlan, groupDiscountPercent: 0 }]);
+
+        await offerService.acceptOffer('offer-1', { name: 'Jens', email: 'jens@firma.test' });
+
+        expect(cleaningPlanRepo.updateById).toHaveBeenLastCalledWith('plan-1', { groupDiscountPercent: 8 });
     });
 
     it('afviser grupperabat til en kunde med én bygning', async () => {

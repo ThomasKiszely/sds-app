@@ -2,6 +2,7 @@ const offerRepo = require("../data/offerRepo");
 const cleaningTaskRepo = require("../data/cleaningTaskRepo");
 const cleaningPlanRepo = require("../data/cleaningPlanRepo");
 const customerService = require("../services/customerService");
+const customerGroupService = require("../services/customerGroupService");
 const { parseAddress } = require("../utils/addressUtil");
 const { categoryLabels } = require("../utils/categoryEnum");
 const { unitsLabels } = require("../utils/unitEnum");
@@ -224,6 +225,7 @@ async function acceptOffer(offerId, { name, email }) {
         acceptedByName: name,
         acceptedByEmail: email
     });
+    await customerGroupService.updatePlansWithGroupDiscount(offer.customerId);
 
     return offer;
 }
