@@ -3056,6 +3056,11 @@ td.actions button,
     margin-bottom: -1px;
 }
 
+.tabs-row-selects {
+    display: flex;
+    gap: 8px;
+}
+
 @media (max-width: 700px) {
     .tabs-row {
         flex-direction: column;
@@ -3114,6 +3119,11 @@ td.actions button,
 .input-unit input:focus {
     border: 0;
     box-shadow: none;
+}
+
+.input-unit input[readonly] {
+    color: var(--muted);
+    cursor: not-allowed;
 }
 
 .input-unit span {

@@ -9,6 +9,8 @@ const { frequencies, frequencyLabels } = require("../utils/frequencyEnum");
 const { units } = require("../utils/unitEnum");
 const { formatDuration } = require("../utils/durationUtil");
 const systemSettingsService = require("./systemSettingsService");
+const customerService = require("./customerService");
+const { appliedDiscountPercent } = require("../utils/customerGroup");
 
 // Labels brugt specifikt i tidsoversigten pr. rum (intern visning) — adskilt fra
 // den delte categoryLabels, da ordlyden her skal matche "Daglig soignering" osv.
@@ -92,7 +94,7 @@ async function recalculatePlanTotal(planId) {
     // CENTRAL PRISBEREGNING
     const totals = calculateTotals({
         tasks: enrichedTasks,
-        discountPercent: plan.discountPercent || 0,
+        discountPercent: appliedDiscountPercent(plan),
         environmentalFeePercent: assertEnvironmentalFee(plan.environmentalFeePercent ?? systemSettings.environmentalFee)
     });
 
@@ -120,6 +122,7 @@ async function createCleaningPlan(data) {
 
         totalMonthlyPrice: 0,
         discountPercent: Number(data.discountPercent) || 0,
+        groupDiscountPercent: await customerService.getGroupDiscountPercent(data.customerId),
         environmentalFeePercent: assertEnvironmentalFee(data.environmentalFeePercent ?? settings.environmentalFee),
         environmentalFeeAmount: 0,
         subtotalBeforeDiscount: 0,

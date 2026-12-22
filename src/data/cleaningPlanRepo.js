@@ -42,6 +42,9 @@ async function findByLocationId(locationId) {
     return CleaningPlan.find({ locationId });
 }
 
+async function findByLocationIds(locationIds) {
+    return CleaningPlan.find({ locationId: { $in: locationIds } }).sort({ createdAt: -1 });
+}
 
 module.exports = {
     create,
@@ -52,5 +55,6 @@ module.exports = {
     updateById,
     findByCustomerId,
     findByLocationId,
+    findByLocationIds,
     findByIdWithCustomer
 };

@@ -101,21 +101,26 @@ function calculateTotals({ tasks, discountPercent, environmentalFeePercent }) {
 
     }, 0);
 
+    return calculateTotalsFromSubtotal({ subtotal, discountPercent, environmentalFeePercent });
+}
+
+function calculateTotalsFromSubtotal({ subtotal, discountPercent, environmentalFeePercent }) {
     const discountAmount = round(subtotal * (discountPercent / 100));
     const afterDiscount = subtotal - discountAmount;
-
     const environmentalFeeAmount = round(afterDiscount * (environmentalFeePercent / 100));
-
     const total = round(afterDiscount + environmentalFeeAmount);
 
-    return {
-        subtotal,
-        discountPercent,
-        discountAmount,
-        environmentalFeePercent,
-        environmentalFeeAmount,
-        total
-    };
+    return { subtotal, discountPercent, discountAmount, environmentalFeePercent, environmentalFeeAmount, total };
+}
+
+function calculateWeeklyHours(tasks) {
+    const weeklyMinutes = tasks.reduce((sum, task) => {
+        const minutesPerVisit = (task.durationPerUnit || 0) * (task.amount || 0);
+        const visitsPerWeek = getEffectiveMultiplier(task.frequency, task.days) / frequencyMultipliers.weekly;
+        return sum + minutesPerVisit * visitsPerWeek;
+    }, 0);
+
+    return weeklyMinutes / 60;
 }
 
 /**
@@ -128,5 +133,7 @@ function round(value) {
 module.exports = {
     assertHourlyRate,
     calculateTaskPrice,
-    calculateTotals
+    calculateTotals,
+    calculateTotalsFromSubtotal,
+    calculateWeeklyHours
 };

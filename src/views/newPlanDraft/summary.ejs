@@ -40,9 +40,7 @@
         </div>
         <div class="page-actions">
             <% if (customer) { %>
-                <button type="button" hx-get="/preview/customer-group" hx-target="#content">
-                    Se kundegruppe <span class="preview-badge">Preview</span>
-                </button>
+                <button type="button" hx-get="/customers/<%= customer._id %>/details" hx-target="#content">Se kunde</button>
             <% } %>
             <% if (!effectiveIsEditing) { %>
                 <button type="button" id="toggleCustomerPickerBtn"><%- icon('building-2') %> <%= customer ? 'Skift kunde' : 'Vælg kunde' %></button>
@@ -72,7 +70,7 @@
 
     <% if (!effectiveIsEditing) { %>
         <!-- KUNDE- OG BYGNINGSVÆLGER -->
-        <section id="customerPickerPanel" class="card pb-picker <%= customer ? 'hidden' : '' %>">
+        <section id="customerPickerPanel" class="card pb-picker <%= customer && location ? 'hidden' : '' %>">
             <div class="pb-picker-head">
                 <h2 class="panel-title">Kunde og bygning</h2>
                 <% if (customer) { %>
@@ -377,9 +375,7 @@
             <div class="pb-total"><%= fmt(finalTotal) %> kr.</div>
 
             <div class="kv"><span class="k">Grundpris</span><span class="v"><%= fmt(monthlyTotal) %> kr.</span></div>
-            <% if (discountPercent > 0) { %>
-                <div class="kv neg"><span class="k">Rabat <%= fmt(discountPercent, 0) %> %</span><span class="v">−<%= fmt(discountAmount) %> kr.</span></div>
-            <% } %>
+            <%- include('partials/discountLine', { discounts, discountAmount, decimals: 0 }) %>
             <div class="kv"><span class="k">Drift- og miljøtillæg <%= fmt(environmentalFeePercent, 1).replace(',0', '') %> %</span><span class="v"><%= fmt(environmentalFeeAmount) %> kr.</span></div>
             <div class="kv"><span class="k">Timer pr. uge</span><span class="v"><%= fmt(weeklyHours, 1) %> t</span></div>
 
@@ -410,7 +406,7 @@
                     <div class="form-group">
                         <label for="discountPercent">Egen rabat</label>
                         <div class="input-unit">
-                            <input type="number" id="discountPercent" name="discountPercent" value="<%= discounts.discountPercent || 0 %>" min="0" max="100" step="1">
+                            <input type="number" id="discountPercent" name="discountPercent" value="<%= discounts.discountPercent || 0 %>" min="0" max="100" step="1" <%= discounts.groupDiscountPercent > 0 ? 'readonly' : '' %>>
                             <span>%</span>
                         </div>
                     </div>

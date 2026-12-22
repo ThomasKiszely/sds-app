@@ -21,6 +21,7 @@ const customerSchema = new mongoose.Schema({
     paymentTerms: {
         type: String,
     },
+    groupDiscountPercent: { type: Number, default: 0, min: 0, max: 100, select: false },
     isDeleted: { type: Boolean, default: false },
     createdAt: { type: Date, default: Date.now },
 });

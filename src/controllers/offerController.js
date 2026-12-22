@@ -80,7 +80,6 @@ async function createOfferForPlan(req, res, next) {
 
         const user = req.session.user;
         const offer = await offerService.createOffer(plan._id, {
-            discountPercent: plan.discountPercent ?? 0,
             environmentalFeePercent: plan.environmentalFeePercent,
             paymentTerms: plan.paymentTerms,
             terminationNotice: plan.terminationNotice,

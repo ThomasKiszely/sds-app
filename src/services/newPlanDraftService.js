@@ -16,6 +16,8 @@ const { units, unitsLabels } = require("../utils/unitEnum");
 const { paymentTerms, paymentTermLabels } = require("../utils/paymentTerms");
 const { terminationNotice, terminationNoticeLabels } = require("../utils/terminationNotice");
 const { calculateProgramCodeForRoom } = require("../utils/programCodeUtil");
+const { appliedDiscountPercent } = require("../utils/customerGroup");
+const { userError } = require("../utils/userError");
 
 
 // CENTRAL PRISBEREGNING — eneste sted i hele systemet
@@ -32,6 +34,18 @@ function priceAllTasks(draft) {
     });
 
     return draft;
+}
+
+
+function chooseLocation(draft, locations, wantedLocationId) {
+    const wantedLocation = locations.find(location => String(location._id) === String(wantedLocationId));
+    const onlyLocation = locations.length === 1 ? locations[0] : null;
+
+    draft.locationId = (wantedLocation || onlyLocation)?._id || null;
+}
+
+function requireLocation(draft) {
+    if (!draft.locationId) throw userError("Vælg en bygning, før du går videre", 400);
 }
 
 
@@ -449,7 +463,7 @@ async function buildEditorViewModel(draft, systemSettings, customer, location) {
     const roomTemplates = await roomTemplateService.getAllRoomTemplates();
     const taskTemplates = await cleaningTaskTemplateService.listTemplates();
 
-    const discountPercent = draft.discounts?.discountPercent || 0;
+    const discountPercent = appliedDiscountPercent(draft.discounts);
     const environmentalFeePercent = assertEnvironmentalFee(
         draft.environment?.environmentalFeePercent ?? systemSettings?.environmentalFee
     );
@@ -644,7 +658,7 @@ function buildTaskViewModel(draft) {
 
     const totals = calculateTotals({
         tasks,
-        discountPercent: draft.discounts?.discountPercent || 0,
+        discountPercent: appliedDiscountPercent(draft.discounts),
         environmentalFeePercent: draft.environment?.environmentalFeePercent
     });
 
@@ -705,10 +719,16 @@ function updateAdjustments(draft, body, systemSettings) {
 }
 
 
+async function applyGroupDiscount(draft) {
+    draft.discounts = draft.discounts || {};
+    draft.discounts.groupDiscountPercent = await customerService.getGroupDiscountPercent(draft.customerId);
+}
+
+
 function buildOffer(draft) {
     const totals = calculateTotals({
         tasks: draft.tasks || [],
-        discountPercent: draft.discounts?.discountPercent || 0,
+        discountPercent: appliedDiscountPercent(draft.discounts),
         environmentalFeePercent: draft.environment?.environmentalFeePercent
     });
 
@@ -732,23 +752,25 @@ function buildOffer(draft) {
 
 
 async function finalizePlan(draft) {
+    requireLocation(draft);
+
     const totals = calculateTotals({
         tasks: draft.tasks || [],
-        discountPercent: draft.discounts?.discountPercent || 0,
+        discountPercent: appliedDiscountPercent(draft.discounts),
         environmentalFeePercent: draft.environment?.environmentalFeePercent
     });
     const customer = await customerService.getCustomerById(draft.customerId);
 
     const plan = await cleaningPlanService.createCleaningPlan({
         customerId: draft.customerId,
-        locationId: draft.locationId || null,
+        locationId: draft.locationId,
         name: draft.name || ("Rengøringsplan - " + (customer ? customer.customerName : "")),
         description: draft.description || "",
         roomNotes: draft.roomNotes || [],
         hourlyRate: draft.hourlyRate,
 
         subtotalBeforeDiscount: totals.subtotal,
-        discountPercent: totals.discountPercent,
+        discountPercent: draft.discounts?.discountPercent,
         discountAmount: totals.discountAmount,
         environmentalFeePercent: totals.environmentalFeePercent,
         environmentalFeeAmount: totals.environmentalFeeAmount,
@@ -785,6 +807,8 @@ function updateRoomNotes(draft, roomName, notesText) {
 
 
 module.exports = {
+    chooseLocation,
+    requireLocation,
     initDraft,
     generateRooms,
     generateDraftTasks,
@@ -802,6 +826,7 @@ module.exports = {
     getBundleForRoom,
     updateBundle,
     updateAdjustments,
+    applyGroupDiscount,
     buildOffer,
     finalizePlan,
     priceAllTasks,

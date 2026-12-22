@@ -1,0 +1,21 @@
+<table class="data-table responsive-table location-list" style="margin-top: 0">
+    <thead>
+    <tr>
+        <th>Bygning</th>
+        <th>Kontakt</th>
+    </tr>
+    </thead>
+    <tbody>
+    <% locations.forEach(location => { %>
+        <tr>
+            <td data-label="Bygning">
+                <div>
+                    <a href="#" class="row-link" hx-get="/locations/<%= location._id %>" hx-target="#content"><%= location.name %></a>
+                    <div class="list-row-sub"><%= location.address %></div>
+                </div>
+            </td>
+            <td data-label="Kontakt" class="muted"><%= location.contactPerson?.name || '–' %></td>
+        </tr>
+    <% }) %>
+    </tbody>
+</table>

@@ -2,6 +2,7 @@ const offerRepo = require("../data/offerRepo");
 const cleaningTaskRepo = require("../data/cleaningTaskRepo");
 const cleaningPlanRepo = require("../data/cleaningPlanRepo");
 const customerService = require("../services/customerService");
+const customerGroupService = require("../services/customerGroupService");
 const { parseAddress } = require("../utils/addressUtil");
 const { categoryLabels } = require("../utils/categoryEnum");
 const { unitsLabels } = require("../utils/unitEnum");
@@ -18,6 +19,7 @@ const { categoryTypes } = require("../utils/categoryEnum");
 const { calculateTaskPrice, calculateTotals } = require("../services/priceService");
 const { terminationNoticeLabels } = require("../utils/terminationNotice");
 const { paymentTermLabels } = require("../utils/paymentTerms");
+const { appliedDiscountPercent } = require("../utils/customerGroup");
 
 async function getOfferById(id) {
     return await offerRepo.findById(id);
@@ -25,10 +27,12 @@ async function getOfferById(id) {
 
 async function createOffer(
     planId,
-    { discountPercent = 0, environmentalFeePercent, paymentTerms, terminationNotice, sender = {} }
+    { environmentalFeePercent, paymentTerms, terminationNotice, sender = {} }
 ) {
     const plan = await cleaningPlanRepo.findById(planId);
     if (!plan) throw userError("Rengøringsplanen findes ikke");
+
+    const discountPercent = appliedDiscountPercent(plan);
 
     const systemSettings = await systemSettingsService.getSettings();
     const envFee = assertEnvironmentalFee(environmentalFeePercent ?? systemSettings.environmentalFee);
@@ -221,6 +225,7 @@ async function acceptOffer(offerId, { name, email }) {
         acceptedByName: name,
         acceptedByEmail: email
     });
+    await customerGroupService.updatePlansWithGroupDiscount(offer.customerId);
 
     return offer;
 }

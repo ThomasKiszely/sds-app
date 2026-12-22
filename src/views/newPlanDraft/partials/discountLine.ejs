@@ -1,0 +1,20 @@
+<%
+    const hasGroupDiscount = discounts.groupDiscountPercent > 0;
+    const usedPercent = hasGroupDiscount ? discounts.groupDiscountPercent : discounts.discountPercent;
+    const percentText = (percent) => percent.toLocaleString('da-DK') + ' %';
+%>
+<% if (usedPercent > 0) { %>
+    <div class="kv neg">
+        <span class="k"><%= hasGroupDiscount ? 'Grupperabat' : 'Rabat' %> <%= percentText(usedPercent) %></span>
+        <span class="v">−<%= kr(discountAmount, decimals) %></span>
+    </div>
+<% } %>
+<% if (hasGroupDiscount) { %>
+    <div class="notice notice-brand" style="padding: 6px 10px; font-size: 12px">
+        <% if (discounts.discountPercent > 0) { %>
+            Fra kundegruppen. Erstatter planens egen rabat på <%= percentText(discounts.discountPercent) %>.
+        <% } else { %>
+            Fra kundegruppen. Kommer automatisk med.
+        <% } %>
+    </div>
+<% } %>

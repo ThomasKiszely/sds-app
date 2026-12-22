@@ -1,7 +1,9 @@
 <%
     const locs = typeof locations !== 'undefined' && locations ? locations : [];
     const contact = customer.contactPerson || {};
+    const overview = locals.overview;
     const metaParts = [
+        overview?.isGroup ? 'Kundegruppe' : null,
         'Kundenr. ' + customer.customerNumber,
         customer.cvr ? 'CVR ' + customer.cvr : null,
         contact.name ? contact.name + (contact.phone ? ', ' + contact.phone : '') : null,
@@ -29,11 +31,13 @@
         </div>
     </header>
 
-    <div class="stat-row">
-        <div><div class="stat-label">Telefon</div><div class="stat-value" style="font-size: 16px"><%= customer.phoneNumber || '–' %></div></div>
-        <div><div class="stat-label">Email</div><div class="stat-value" style="font-size: 16px"><%= customer.customerEmail || '–' %></div></div>
-        <div><div class="stat-label">Bygninger</div><div class="stat-value" style="font-size: 16px"><%= locs.length %></div></div>
-    </div>
+    <% if (overview) { %>
+        <div class="stat-row">
+            <div><div class="stat-label">Samlet pris pr. måned</div><div class="stat-value"><%= kr(overview.monthlyPrice) %></div></div>
+            <div><div class="stat-label">Aktive bygninger</div><div class="stat-value"><%= overview.activeBuildingCount %> af <%= overview.buildings.length %></div></div>
+            <div><div class="stat-label">Timer pr. uge</div><div class="stat-value"><%= overview.weeklyHours.toLocaleString('da-DK', { maximumFractionDigits: 1 }) %> t</div></div>
+        </div>
+    <% } %>
 
     <div class="two-col">
         <section>
@@ -51,43 +55,17 @@
                     <% } %>
                 </div>
             <% } else { %>
-                <table class="data-table responsive-table location-list" style="margin-top: 0">
-                    <thead>
-                    <tr>
-                        <th>Bygning</th>
-                        <th>Kontakt</th>
-                        <th><span class="visually-hidden">Handlinger</span></th>
-                    </tr>
-                    </thead>
-                    <tbody>
-                    <% locs.forEach(loc => { %>
-                        <tr>
-                            <td data-label="Bygning">
-                                <a href="#" class="row-link" hx-get="/locations/<%= loc._id %>" hx-target="#content"><%= loc.name %></a>
-                                <div class="list-row-sub"><%= loc.address %></div>
-                            </td>
-                            <td data-label="Kontakt" class="muted">
-                                <%= (loc.contactPerson && loc.contactPerson.name) || '–' %>
-                            </td>
-                            <td class="actions">
-                                <% if (sales) { %>
-                                    <button class="btn-small" hx-get="/locations/<%= loc._id %>/edit" hx-target="#content">Rediger</button>
-                                    <button class="btn-small btn-ghost btn-danger"
-                                            hx-delete="/locations/<%= loc._id %>"
-                                            hx-target="#content"
-                                            hx-confirm="Vil du slette bygningen?">
-                                        Slet
-                                    </button>
-                                <% } %>
-                            </td>
-                        </tr>
-                    <% }) %>
-                    </tbody>
-                </table>
+                <% if (overview) { %>
+                    <%- include('partials/buildingPrices', { customer, overview }) %>
+                <% } else { %>
+                    <%- include('partials/buildingContacts', { locations: locs }) %>
+                <% } %>
             <% } %>
 
-            <h2>Adresser</h2>
+            <h2>Kontaktoplysninger</h2>
             <div class="card">
+                <div class="kv"><span class="k">Telefon</span><span class="v"><%= customer.phoneNumber || '–' %></span></div>
+                <div class="kv"><span class="k">Email</span><span class="v"><%= customer.customerEmail || '–' %></span></div>
                 <div class="kv"><span class="k">Kundeadresse</span><span class="v"><%= customer.customerAddress %></span></div>
                 <div class="kv"><span class="k">Faktureringsadresse</span><span class="v"><%= customer.billingAddress %></span></div>
                 <% if (contact.email) { %>
@@ -98,12 +76,9 @@
 
         <% if (sales) { %>
         <aside class="stack" style="padding-top: 34px">
-            <section class="card is-preview">
-                <h2 class="panel-title" style="font-size: 15px">Gruppe-rabat<span class="preview-badge">Preview</span></h2>
-                <p class="muted" style="font-size: 12px">8 % på alle bygninger. Rabatten sættes af admin og kommer selv med i dine tilbud.</p>
-                <div class="kv"><span class="k">Kunden sparer pr. måned</span><span class="v">1.491 kr.</span></div>
-                <button type="button" class="btn-small" style="margin-top: 8px" hx-get="/preview/customer-group" hx-target="#content">Se kundegruppe</button>
-            </section>
+            <% if (overview?.isGroup) { %>
+                <%- include('partials/groupDiscountCard', { customer, overview, user }) %>
+            <% } %>
 
             <section class="card is-preview">
                 <h2 class="panel-title" style="font-size: 15px">Faktura<span class="preview-badge">Preview</span></h2>
