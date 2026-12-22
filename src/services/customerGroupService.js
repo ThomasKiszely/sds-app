@@ -8,7 +8,8 @@ const { calculateTotalsFromSubtotal, calculateWeeklyHours } = require("./priceSe
 const { userError } = require("../utils/userError");
 const { canSell } = require("../utils/viewHelpers");
 const {
-    buildingStatus, isCustomerGroup, appliedDiscountPercent, planStatus, shouldGetGroupDiscount, findCurrentPlans,
+    buildingStatus, isCustomerGroup, appliedDiscountPercent, planStatus,
+    isDraftOrActive, isDraftOrBecomesCheaper, findCurrentPlans,
 } = require("../utils/customerGroup");
 
 function sumOf(items, valueOf) {
@@ -58,6 +59,7 @@ async function getGroupOverview(customerId, locations) {
         groupDiscountPercent: await customerService.getGroupDiscountPercent(customerId),
         buildings,
         activeBuildingCount: buildings.filter(building => building.status === buildingStatus.active).length,
+        activePlanCount: currentPlans.filter(plan => planStatus(plan) === buildingStatus.active).length,
         monthlyPrice: sumOf(buildings, building => building.monthlyPrice),
         monthlySaving: sumOf(currentPlans, monthlySavingFromGroup),
         weeklyHours: calculateWeeklyHours(tasks),
@@ -79,11 +81,11 @@ async function getBuildingPage(location, user) {
     return { location, building: describeBuilding(location, plans), user };
 }
 
-async function updatePlansWithGroupDiscount(customerId) {
+async function updatePlansWithGroupDiscount(customerId, shouldUpdate = isDraftOrBecomesCheaper) {
     const groupDiscountPercent = await customerService.getGroupDiscountPercent(customerId);
     const locations = await locationRepo.getLocationsForCustomer(customerId);
     const plans = await cleaningPlanRepo.findByLocationIds(locations.map(location => location._id));
-    const plansToUpdate = plans.filter(plan => shouldGetGroupDiscount(plan, groupDiscountPercent));
+    const plansToUpdate = plans.filter(plan => shouldUpdate(plan, groupDiscountPercent));
 
     for (const plan of plansToUpdate) {
         await cleaningPlanRepo.updateById(plan._id, { groupDiscountPercent });
@@ -100,7 +102,7 @@ async function updateGroupDiscount(customerId, groupDiscountPercent) {
     }
 
     await customerRepo.updateCustomer(customerId, { groupDiscountPercent });
-    await updatePlansWithGroupDiscount(customerId);
+    await updatePlansWithGroupDiscount(customerId, isDraftOrActive);
 }
 
 module.exports = { getCustomerPage, getBuildingPage, updateGroupDiscount, updatePlansWithGroupDiscount };

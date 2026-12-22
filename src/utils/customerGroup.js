@@ -22,13 +22,15 @@ function planStatus(plan) {
     return buildingStatus.draft;
 }
 
-function shouldGetGroupDiscount(plan, groupDiscountPercent) {
-    const currentDiscount = appliedDiscountPercent(plan);
-    const newDiscount = appliedDiscountPercent({ discountPercent: plan.discountPercent, groupDiscountPercent });
-    const becomesCheaper = newDiscount > currentDiscount;
+function isDraftOrActive(plan) {
+    return [buildingStatus.draft, buildingStatus.active].includes(planStatus(plan));
+}
 
-    const status = planStatus(plan);
-    return status === buildingStatus.draft || (status === buildingStatus.active && becomesCheaper);
+function isDraftOrBecomesCheaper(plan, groupDiscountPercent) {
+    const newDiscount = appliedDiscountPercent({ discountPercent: plan.discountPercent, groupDiscountPercent });
+    const becomesCheaper = newDiscount > appliedDiscountPercent(plan);
+
+    return planStatus(plan) === buildingStatus.draft || (isDraftOrActive(plan) && becomesCheaper);
 }
 
 function findCurrentPlans(plansNewestFirst) {
@@ -49,6 +51,7 @@ module.exports = {
     isCustomerGroup,
     appliedDiscountPercent,
     planStatus,
-    shouldGetGroupDiscount,
+    isDraftOrActive,
+    isDraftOrBecomesCheaper,
     findCurrentPlans,
 };
