@@ -2,12 +2,14 @@ const express = require('express');
 const router = express.Router();
 const customerController = require('../controllers/customerController');
 const locationController = require("../controllers/locationController");
+const groupOfferController = require("../controllers/groupOfferController");
 const { validateLocation } = require("../middlewares/validateLocation");
 const { lookupLimiter } = require('../middlewares/lookupLimiter');
 const { validateObjectId } = require("../middlewares/validateObjectId");
 const { requireRole } = require("../middlewares/requireRole");
 const { roleGroups } = require("../utils/userRoles");
 const { requireAdmin } = require("../middlewares/requireAdmin");
+const { validateGroupOffer } = require("../middlewares/validateGroupOffer");
 const { validateGroupDiscount } = require("../middlewares/validateGroupDiscount");
 
 // Planner må kun læse kunder og deres planer. Ændringer og oprettelse kræver salg.
@@ -81,6 +83,21 @@ router.patch('/:id/group-discount',
     validateObjectId("id"),
     validateGroupDiscount,
     customerController.updateGroupDiscount
+);
+
+// GROUP OFFER FORM
+router.get('/:id/group-offer',
+    requireSales,
+    validateObjectId("id"),
+    groupOfferController.showGroupOfferForm
+);
+
+// CREATE GROUP OFFER
+router.post('/:id/group-offer',
+    requireSales,
+    validateObjectId("id"),
+    validateGroupOffer,
+    groupOfferController.createGroupOffer
 );
 
 // CREATE CUSTOMER (API)

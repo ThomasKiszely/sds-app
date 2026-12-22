@@ -1,0 +1,60 @@
+<% const hasChoices = choices.some(choice => !choice.reason); %>
+<article class="standard customer-group-offer-page">
+    <button type="button" class="back-link" hx-get="/customers/<%= customer._id %>/details" hx-target="#content"><%- icon('arrow-left') %> Kunde</button>
+
+    <header class="page-header">
+        <div>
+            <h1>Samlet tilbud</h1>
+            <p class="page-sub">Vælg de bygninger, <%= customer.customerName %> skal have med i tilbuddet.</p>
+        </div>
+    </header>
+
+    <form hx-post="/customers/<%= customer._id %>/group-offer" hx-target="#content">
+        <section class="card">
+            <h2 class="panel-title" style="font-size: 15px">Bygninger</h2>
+
+            <% choices.forEach(choice => { %>
+                <label class="checklist-row">
+                    <input type="checkbox" name="locationIds" value="<%= choice.locationId %>"
+                           <%= choice.reason ? 'disabled' : '' %>
+                           <%= !choice.reason && !choice.hasSentOffer ? 'checked' : '' %>>
+                    <span style="flex: 1">
+                        <strong style="color: var(--ink)"><%= choice.name %></strong><br>
+                        <%= choice.address %>
+                        <% if (choice.reason) { %><br><%= choice.reason %><% } %>
+                        <% if (!choice.reason && choice.hasSentOffer) { %><br>Har et sendt tilbud. Det bliver lukket, hvis du vælger bygningen.<% } %>
+                    </span>
+                    <strong><%= choice.reason ? '–' : kr(choice.monthlyPrice) %></strong>
+                </label>
+            <% }) %>
+
+            <p class="muted" style="font-size: 12px; margin: 8px 0 0">Pr. måned efter rabat, med drift- og miljøtillæg og ekskl. moms.</p>
+        </section>
+
+        <% if (hasChoices) { %>
+            <section class="card" style="margin-top: 16px">
+                <h2 class="panel-title" style="font-size: 15px">Vilkår for hele tilbuddet</h2>
+
+                <label for="paymentTerms">Betaling</label>
+                <select id="paymentTerms" name="paymentTerms" required>
+                    <option value="" selected disabled>Vælg …</option>
+                    <% Object.entries(paymentTermLabels).forEach(([value, label]) => { %>
+                        <option value="<%= value %>"><%= label %></option>
+                    <% }) %>
+                </select>
+
+                <label for="terminationNotice">Opsigelse</label>
+                <select id="terminationNotice" name="terminationNotice" required>
+                    <option value="" selected disabled>Vælg …</option>
+                    <% Object.entries(terminationNoticeLabels).forEach(([value, label]) => { %>
+                        <option value="<%= value %>"><%= label %></option>
+                    <% }) %>
+                </select>
+            </section>
+
+            <button type="submit" class="btn-primary" style="margin-top: 16px"><%- icon('check') %> Lav samlet tilbud</button>
+        <% } else { %>
+            <div class="empty-state" style="margin-top: 16px">Ingen af bygningerne har en plan, der er klar til et tilbud.</div>
+        <% } %>
+    </form>
+</article>

@@ -21,6 +21,21 @@ class OfferRepo {
     async findByPlanId(planId) {
         return await Offer.find({ planId }).sort({ createdAt: -1 });
     }
+
+    // Planens sendte tilbud og resten af de samlede tilbud, de hører til
+    async findSentWithGroup(planId) {
+        const planOffers = await Offer.find({ planId, status: "sent" });
+        const groupIds = planOffers.map(offer => offer.groupId).filter(Boolean);
+
+        return await Offer.find({ status: "sent", $or: [{ planId }, { groupId: { $in: groupIds } }] });
+    }
+
+    async expireSent(offerIds) {
+        return await Offer.updateMany(
+            { _id: { $in: offerIds }, status: "sent" },
+            { status: "expired", signatureToken: null, signatureTokenExpiresAt: null }
+        );
+    }
 }
 
 module.exports = new OfferRepo();

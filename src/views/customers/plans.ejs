@@ -81,6 +81,14 @@
                                     hx-target="#content">
                                 Se tilbud
                             </button>
+                            <% if (!plan.acceptedAt) { %>
+                                <button class="btn-small"
+                                        hx-post="/offers/plans/<%= plan._id %>"
+                                        hx-target="#content"
+                                        hx-confirm="Lav et nyt tilbud ud fra planen, som den er nu? Det gamle accept-link holder op med at virke.">
+                                    Lav nyt tilbud
+                                </button>
+                            <% } %>
                             <% if (plan.contract) { %>
                                 <button class="btn-small"
                                         hx-get="/contracts/<%= plan.contract._id %>/view"

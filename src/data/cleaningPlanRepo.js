@@ -38,6 +38,10 @@ async function updateById(id, data) {
     return CleaningPlan.findByIdAndUpdate(id, data, { returnDocument: 'after' });
 }
 
+async function clearOffers(offerIds) {
+    return CleaningPlan.updateMany({ offerId: { $in: offerIds } }, { offerId: null });
+}
+
 async function findByLocationId(locationId) {
     return CleaningPlan.find({ locationId });
 }
@@ -53,6 +57,7 @@ module.exports = {
     findAllAccepted,
     findAllDeleted,
     updateById,
+    clearOffers,
     findByCustomerId,
     findByLocationId,
     findByLocationIds,
