@@ -57,6 +57,7 @@ describe('grupperabat', () => {
 
         expect(overview.buildings.map(building => building.status)).toEqual(['active', 'draft']);
         expect(overview.activeBuildingCount).toBe(1);
+        expect(overview.activePlanCount).toBe(1);
         expect(overview.monthlyPrice).toBe(13464);
         expect(overview.weeklyHours).toBe(2);
         expect(overview.monthlySaving).toBe(306);
@@ -95,19 +96,22 @@ describe('grupperabat', () => {
         expect(cleaningPlanService.recalculatePlanTotal.mock.calls).toEqual([['plan-1'], ['plan-2']]);
     });
 
-    it.each([0, 6])('lader aktive aftaler beholde deres pris, når rabatten sænkes til %s %', async (percent) => {
+    it.each([0, 6])('lader aktive aftaler følge med, når admin sænker rabatten til %s %', async (percent) => {
         customerRepo.getGroupDiscountPercent.mockResolvedValue(percent);
 
         await customerGroupService.updateGroupDiscount('customer-1', percent);
 
-        expect(cleaningPlanRepo.updateById.mock.calls).toEqual([['plan-2', { groupDiscountPercent: percent }]]);
+        expect(cleaningPlanRepo.updateById.mock.calls).toEqual([
+            ['plan-1', { groupDiscountPercent: percent }],
+            ['plan-2', { groupDiscountPercent: percent }],
+        ]);
     });
 
-    it('gør ikke en aktiv aftale dyrere, når dens egen rabat er højere', async () => {
+    it('gør ikke en aktiv aftale dyrere, når kunden får en ny bygning', async () => {
         const planWithBetterDiscount = { ...activePlan, discountPercent: 12, groupDiscountPercent: 0 };
         cleaningPlanRepo.findByLocationIds.mockResolvedValue([planWithBetterDiscount]);
 
-        await customerGroupService.updateGroupDiscount('customer-1', 8);
+        await customerGroupService.updatePlansWithGroupDiscount('customer-1');
 
         expect(cleaningPlanRepo.updateById).not.toHaveBeenCalled();
     });
@@ -144,7 +148,7 @@ describe('grupperabat', () => {
         expect(await customerService.getGroupDiscountPercent('customer-1')).toBe(0);
     });
 
-    it('fjerner grupperabatten fra kladden, når der kun er én bygning tilbage', async () => {
+    it('fjerner kun grupperabatten fra kladden, når der kun er én bygning tilbage', async () => {
         vi.spyOn(locationRepo, 'getLocationById').mockResolvedValue({ ...headOffice, customerId: 'customer-1' });
         vi.spyOn(locationRepo, 'deleteLocation').mockResolvedValue({});
         locationRepo.getLocationsForCustomer.mockResolvedValue([warehouse]);

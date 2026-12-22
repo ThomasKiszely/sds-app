@@ -21,13 +21,13 @@
     </div>
 
     <% if (isAdmin) { %>
-        <form hx-patch="/customers/<%= customer._id %>/group-discount" hx-target="#content" style="margin-top: 10px">
+        <form hx-patch="/customers/<%= customer._id %>/group-discount" hx-target="#content" data-active-plan-count="<%= overview.activePlanCount %>" style="margin-top: 10px">
             <label for="groupDiscountPercent">Sats</label>
             <div class="input-unit">
                 <input type="number" id="groupDiscountPercent" name="groupDiscountPercent" value="<%= overview.groupDiscountPercent %>" min="0" max="100" step="0.1" required>
                 <span>%</span>
             </div>
-            <p class="muted" style="font-size: 12px; margin: 0">Aktive aftaler får rabatten med det samme, men stiger aldrig i pris. Sendte tilbud får den, når kunden accepterer.</p>
+            <p class="muted" style="font-size: 12px; margin: 0">Aktive aftaler får den nye sats med det samme. Sendte tilbud får den, når kunden accepterer, hvis den gør prisen lavere.</p>
             <button type="submit" class="btn-small"><%- icon('check') %> Gem rabat</button>
         </form>
     <% } %>
