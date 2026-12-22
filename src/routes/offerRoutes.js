@@ -1,6 +1,7 @@
 const express = require("express");
 const router = express.Router();
 const offerController = require("../controllers/offerController");
+const groupOfferController = require("../controllers/groupOfferController");
 const { requireRole } = require("../middlewares/requireRole");
 const { roleGroups } = require("../utils/userRoles");
 
@@ -21,6 +22,20 @@ router.get("/:id/pdf",
     requireSales,
     validateObjectId("id"),
     offerController.pdfOffer
+);
+
+// VIEW GROUP OFFER
+router.get("/group/:groupId/view",
+    requireSales,
+    validateObjectId("groupId"),
+    groupOfferController.viewGroupOffer
+);
+
+// PDF GROUP OFFER
+router.get("/group/:groupId/pdf",
+    requireSales,
+    validateObjectId("groupId"),
+    groupOfferController.pdfGroupOffer
 );
 
 // CREATE OFFER FROM EXISTING PLAN

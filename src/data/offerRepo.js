@@ -22,6 +22,10 @@ class OfferRepo {
         return await Offer.find({ planId }).sort({ createdAt: -1 });
     }
 
+    async findByGroupId(groupId) {
+        return await Offer.find({ groupId });
+    }
+
     // Planens sendte tilbud og resten af de samlede tilbud, de hører til
     async findSentWithGroup(planId) {
         const planOffers = await Offer.find({ planId, status: "sent" });

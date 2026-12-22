@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 const customerGroupService = require('../src/services/customerGroupService');
+const offerRepo = require('../src/data/offerRepo');
 const offerService = require('../src/services/offerService');
 const { validateGroupOffer } = require('../src/middlewares/validateGroupOffer');
 const groupOfferService = require('../src/services/groupOfferService');
@@ -87,5 +88,71 @@ describe('formularen til samlet tilbud', () => {
         ['ukendt opsigelse', { ...terms, locationIds: 'a', terminationNotice: 'toString' }, 'opsigelsesvarsel'],
     ])('afviser %s', (_, body, message) => {
         expect(validate(body).error).toMatchObject({ isUserError: true, message: expect.stringContaining(message) });
+    });
+});
+
+describe('visning af et samlet tilbud', () => {
+    const offer = (name, { discountPercent = 10, hourlyRate = 300, ...overrides } = {}) => ({
+        planId: `plan-${name}`, customerId: 'customer-1', status: 'sent',
+        createdAt: new Date('2026-12-22'), signatureTokenExpiresAt: new Date(Date.now() + 100000),
+        snapshot: {
+            plan: {
+                subtotalBeforeDiscount: 1000, discountPercent, environmentalFeePercent: 2, hourlyRate,
+                environmentalFeeAmount: 18, totalMonthlyPrice: 918, paymentTermsLabel: 'Netto 30 dage',
+            },
+            location: { name, address: 'Vej 1, 4700 Næstved' },
+            customer: { name: 'Firma A/S' }, sender: {}, consumables: [], signatureLink: 'https://link',
+            tasks: [
+                { name: 'Gulv', roomName: 'Kontor', category: 'daily', frequency: 'weekly', days: ['monday'] },
+                { name: 'Borde', roomName: 'Kontor', category: 'daily', frequency: 'weekly', days: ['tuesday'] },
+                { name: 'Vinduer', roomName: 'Gang', category: 'other', frequency: 'adHoc', isAddOn: true },
+            ],
+        },
+        ...overrides,
+    });
+    const groupOf = (...offers) => {
+        vi.spyOn(offerRepo, 'findByGroupId').mockResolvedValue(offers);
+        return groupOfferService.getGroupOffer('group-1');
+    };
+
+    afterEach(() => vi.restoreAllMocks());
+
+    it('viser dage, lokaler og pris med og uden rabat for hver bygning', async () => {
+        const { buildings } = await groupOf(offer('Lager'), offer('Butik'));
+
+        expect(buildings.map(b => b.name)).toEqual(['Butik', 'Lager']);
+        expect(buildings[0]).toMatchObject({
+            operatingDays: 'mandag til tirsdag', roomCount: 2, monthlyPrice: 918, priceWithoutDiscount: 1020,
+        });
+        expect(buildings[0].addOns.map(task => task.name)).toEqual(['Vinduer']);
+    });
+
+    it('lægger priserne sammen', async () => {
+        const { totals } = await groupOf(offer('A'), offer('B'));
+
+        expect(totals).toEqual({ monthlyPrice: 1836, priceWithoutDiscount: 2040, environmentalFeeAmount: 36, hasDiscount: true, hourlyRates: [{ hourlyRate: 300, buildingNames: ['A', 'B'] }] });
+    });
+
+    it('samler bygninger med samme timepris', async () => {
+        const { totals } = await groupOf(offer('A 10'), offer('A 2'), offer('B', { hourlyRate: 320 }));
+
+        expect(totals.hourlyRates).toEqual([
+            { hourlyRate: 300, buildingNames: ['A 2', 'A 10'] },
+            { hourlyRate: 320, buildingNames: ['B'] },
+        ]);
+    });
+
+    it.each([
+        ['sent', {}, {}, true],
+        ['accepted', { status: 'accepted' }, { status: 'accepted' }, true],
+        ['sent', { status: 'accepted' }, {}, true],
+        ['closed', { status: 'expired' }, { status: 'expired' }, false],
+        ['timedOut', { signatureTokenExpiresAt: new Date(0) }, { signatureTokenExpiresAt: new Date(0) }, false],
+    ])('har status %s ud fra tilbuddene %o og %o', async (status, first, second, canDownload) => {
+        await expect(groupOf(offer('A', first), offer('B', second))).resolves.toMatchObject({ status, canDownload });
+    });
+
+    it('fejler, når det samlede tilbud ikke findes', async () => {
+        await expect(groupOf()).rejects.toMatchObject({ isUserError: true, status: 404 });
     });
 });

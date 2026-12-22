@@ -122,6 +122,30 @@
     gap: var(--space-1);
 }
 
+/* Samlet tilbud på flere bygninger (offers/groupView) */
+.group-offer-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: var(--space-2) 0;
+}
+
+.group-offer-table th,
+.group-offer-table td {
+    padding: 8px 12px;
+    text-align: left;
+    vertical-align: top;
+    border-bottom: 1px solid var(--border-color);
+}
+
+.group-offer-table .num {
+    text-align: right;
+    white-space: nowrap;
+}
+
+.group-offer-table tfoot td {
+    font-weight: bold;
+}
+
 /* Kontraktvisning (contracts/view) */
 .contract-parties {
     display: flex;

@@ -1,7 +1,9 @@
+const offerRepo = require("../data/offerRepo");
+const cleaningPlanService = require("./cleaningPlanService");
 const customerGroupService = require("./customerGroupService");
 const offerService = require("./offerService");
 const { calculateTotalsFromSubtotal } = require("./priceService");
-const { userError } = require("../utils/userError");
+const { userError, ensureExists } = require("../utils/userError");
 const { buildingStatus, appliedDiscountPercent } = require("../utils/customerGroup");
 const { paymentTermLabels } = require("../utils/paymentTerms");
 const { terminationNoticeLabels } = require("../utils/terminationNotice");
@@ -63,4 +65,81 @@ async function createGroupOffer(customerId, { locationIds, terms, sender, user }
     return offerService.createGroupOffer(selected.map(choice => choice.plan), { ...terms, sender });
 }
 
-module.exports = { getGroupOfferPage, createGroupOffer };
+function groupStatus(offers) {
+    const [{ signatureTokenExpiresAt }] = offers;
+
+    if (offers.every(offer => offer.status === "accepted")) return "accepted";
+    if (offers.some(offer => offer.status === "expired")) return "closed";
+    if (signatureTokenExpiresAt && signatureTokenExpiresAt < Date.now()) return "timedOut";
+    return "sent";
+}
+
+function describeOfferedBuilding(offer) {
+    const { plan, location, tasks, consumables } = offer.snapshot;
+
+    return {
+        planId: offer.planId,
+        name: location.name || plan.name,
+        address: location.address,
+        operatingDays: cleaningPlanService.describeOperatingDays(tasks),
+        roomCount: new Set(tasks.map(task => task.roomName).filter(Boolean)).size,
+        discountPercent: plan.discountPercent,
+        monthlyPrice: plan.totalMonthlyPrice,
+        priceWithoutDiscount: calculateTotalsFromSubtotal({
+            subtotal: plan.subtotalBeforeDiscount,
+            discountPercent: 0,
+            environmentalFeePercent: plan.environmentalFeePercent,
+        }).total,
+        environmentalFeeAmount: plan.environmentalFeeAmount,
+        hourlyRate: plan.hourlyRate,
+        addOns: tasks.filter(task => task.isAddOn),
+        consumables,
+    };
+}
+
+function sumTotals(buildings) {
+    const sum = (field) => buildings.reduce((total, building) => total + building[field], 0);
+    const hourlyRates = [...new Set(buildings.map(building => building.hourlyRate))];
+
+    return {
+        monthlyPrice: sum("monthlyPrice"),
+        priceWithoutDiscount: sum("priceWithoutDiscount"),
+        environmentalFeeAmount: sum("environmentalFeeAmount"),
+        hasDiscount: buildings.some(building => building.discountPercent > 0),
+        hourlyRates: hourlyRates.map(hourlyRate => ({
+            hourlyRate,
+            buildingNames: buildings.filter(building => building.hourlyRate === hourlyRate).map(building => building.name),
+        })),
+    };
+}
+
+// Samler gruppens tilbud til ét. Alt læses fra tilbuddenes snapshots, så det ikke ændrer sig, efter det er sendt.
+async function getGroupOffer(groupId) {
+    const offers = await offerRepo.findByGroupId(groupId);
+    ensureExists(offers[0], "Tilbud ikke fundet");
+
+    const [first] = offers;
+    const status = groupStatus(offers);
+    const buildings = offers
+        .map(describeOfferedBuilding)
+        .sort((a, b) => a.name.localeCompare(b.name, "da", { numeric: true }));
+
+    return {
+        groupId,
+        customerId: first.customerId,
+        status,
+        canDownload: ["sent", "accepted"].includes(status),
+        sentAt: first.createdAt,
+        validTo: first.signatureTokenExpiresAt,
+        signatureLink: first.snapshot.signatureLink,
+        accepted: { name: first.acceptedByName, email: first.acceptedByEmail, at: first.acceptedAt },
+        customer: first.snapshot.customer,
+        sender: first.snapshot.sender,
+        paymentTermsLabel: first.snapshot.plan.paymentTermsLabel,
+        terminationNoticeLabel: first.snapshot.plan.terminationNoticeLabel,
+        buildings,
+        totals: sumTotals(buildings),
+    };
+}
+
+module.exports = { getGroupOfferPage, createGroupOffer, getGroupOffer };

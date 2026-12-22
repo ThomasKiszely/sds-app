@@ -1,0 +1,166 @@
+<%# Indholdet af et samlet tilbud. Bruges både på skærmen og i PDF'en, så de altid viser det samme. %>
+<%
+    const { buildings, customer, sender, totals } = groupOffer;
+    const longDate = (date) => new Date(date).toLocaleDateString('da-DK', { day: 'numeric', month: 'long', year: 'numeric' });
+    const amount = (value) => kr(value, 2);
+    const percent = (value) => value.toLocaleString('da-DK') + ' %';
+    const capitalize = (text) => text.charAt(0).toUpperCase() + text.slice(1);
+    const withAddOns = buildings.filter(building => building.addOns.length > 0);
+    const withConsumables = buildings.filter(building => building.consumables.length > 0);
+%>
+<div class="offer-top-line">
+    <div class="offer-recipient">
+        <div><strong><%= customer.name %></strong></div>
+        <div><%= customer.street %></div>
+        <div><%= customer.zip %> <%= customer.city %></div>
+        <% if (customer.contactPerson?.name) { %>
+            <div>Att. <%= customer.contactPerson.name %></div>
+        <% } %>
+    </div>
+
+    <div class="offer-date">
+        <%= senderAddress.city ? senderAddress.city + ',' : '' %>
+        <%= longDate(groupOffer.sentAt) %>
+    </div>
+</div>
+
+<p>Hej <%= (customer.contactPerson?.name || customer.name).split(' ')[0] %></p>
+
+<p>
+    Som aftalt sender jeg et samlet tilbud på rengøring af
+    <%= buildings.length === 1 ? 'jeres bygning' : `jeres ${buildings.length} bygninger` %>.
+</p>
+
+<table class="group-offer-table">
+    <thead>
+    <tr>
+        <th>Bygning</th>
+        <th>Rengøring</th>
+        <% if (totals.hasDiscount) { %><th class="num">Uden rabat</th><% } %>
+        <th class="num"><%= totals.hasDiscount ? 'Med rabat' : 'Pr. måned' %></th>
+    </tr>
+    </thead>
+    <tbody>
+    <% buildings.forEach(building => { %>
+        <tr>
+            <td><strong><%= building.name %></strong><br><%= building.address %></td>
+            <td>
+                <%= building.operatingDays ? capitalize(building.operatingDays) : 'Dage: se rengøringsplanen' %><br>
+                <%= building.roomCount %> <%= building.roomCount === 1 ? 'lokale' : 'lokaler' %>
+            </td>
+            <% if (totals.hasDiscount) { %><td class="num"><%= amount(building.priceWithoutDiscount) %></td><% } %>
+            <td class="num">
+                <%= amount(building.monthlyPrice) %>
+                <% if (building.discountPercent > 0) { %><br><%= percent(building.discountPercent) %> rabat<% } %>
+            </td>
+        </tr>
+    <% }) %>
+    </tbody>
+    <tfoot>
+    <tr>
+        <td colspan="2">Samlet pris pr. måned, ekskl. moms</td>
+        <% if (totals.hasDiscount) { %><td class="num"><%= amount(totals.priceWithoutDiscount) %></td><% } %>
+        <td class="num"><%= amount(totals.monthlyPrice) %></td>
+    </tr>
+    </tfoot>
+</table>
+
+<% if (totals.environmentalFeeAmount > 0) { %>
+    <p>I den samlede pris er indregnet et drifts- og miljøtillæg svarende til <%= amount(totals.environmentalFeeAmount) %></p>
+<% } %>
+
+<p>
+    Betalingsbetingelser: <%= groupOffer.paymentTermsLabel %><br>
+    Opsigelsesvarsel: <%= groupOffer.terminationNoticeLabel %>
+    <% if (groupOffer.validTo) { %><br>Tilbuddet gælder til <%= longDate(groupOffer.validTo) %><% } %>
+</p>
+
+<% if (withAddOns.length > 0) { %>
+    <p>Følgende ekstraopgaver indgår i rengøringsplanerne.</p>
+    <% withAddOns.forEach(building => { %>
+        <div class="group-offer-list">
+            <strong><%= building.name %></strong>
+            <ul>
+                <% building.addOns.forEach(task => { %>
+                    <li>
+                        <%= task.name %> (<%= task.roomName %>) &ndash; <%= task.frequencyLabel %> &ndash;
+                        <% if (task.monthlyPrice > 0) { %>
+                            indgår i månedsprisen
+                        <% } else { %>
+                            pris <%= amount(task.customPrice ?? task.pricePerTime) %> pr. gang ekskl. moms
+                        <% } %>
+                    </li>
+                <% }) %>
+            </ul>
+        </div>
+    <% }) %>
+<% } %>
+
+<p>
+    Ekstra arbejde ud over de nævnte opgaver faktureres på timepris + materialer.
+    <% if (totals.hourlyRates.length === 1) { %>
+        Timeprisen er <%= amount(totals.hourlyRates[0].hourlyRate) %> ekskl. moms.
+    <% } else { %>
+        Timeprisen ekskl. moms er:
+    <% } %>
+</p>
+<% if (totals.hourlyRates.length > 1) { %>
+    <div class="group-offer-list">
+        <ul>
+            <% totals.hourlyRates.forEach(({ hourlyRate, buildingNames }) => { %>
+                <li><%= amount(hourlyRate) %> for <%= buildingNames.join(', ') %></li>
+            <% }) %>
+        </ul>
+    </div>
+<% } %>
+
+<% if (withConsumables.length > 0) { %>
+    <p>Forbrugsvarer.</p>
+    <% withConsumables.forEach(building => { %>
+        <div class="group-offer-list">
+            <strong><%= building.name %></strong>
+            <ul>
+                <% building.consumables.forEach(item => { %>
+                    <li><%= item.name %> &ndash; <%= item.amount %> <%= item.unitLabel %> &ndash; pris <%= amount(item.pricePerUnit) %> ekskl. moms</li>
+                <% }) %>
+            </ul>
+        </div>
+    <% }) %>
+<% } %>
+
+<p class="offer-closing-note">
+    Ovenstående rengøringsvederlag indeholder løn til medarbejdere, feriepenge, ATP og rengøringsmidler,
+    samt andre omkostninger der er forbundet med at servicere jer, herunder egenkontrol.
+</p>
+
+<p class="offer-closing-note">
+    Hvis der er spørgsmål eller ønsker om yderligere information, er du selvfølgelig velkommen til at kontakte mig.
+</p>
+
+<div class="offer-accept-box">
+    <% if (groupOffer.status === 'accepted') { %>
+        <p>Tilbuddet er accepteret digitalt</p>
+        <p>
+            <strong><%= groupOffer.accepted.name %></strong>
+            <% if (groupOffer.accepted.email) { %>(<%= groupOffer.accepted.email %>)<% } %><br>
+            den <%= longDate(groupOffer.accepted.at) %>
+        </p>
+    <% } else { %>
+        <p>Hele tilbuddet accepteres digitalt via ét link<%= showAcceptLink ? ':' : ', som står i PDF\'en.' %></p>
+        <% if (showAcceptLink) { %><a href="<%= groupOffer.signatureLink %>"><%= groupOffer.signatureLink %></a><% } %>
+    <% } %>
+</div>
+
+<div class="offer-signoff">
+    <p>Med venlig hilsen</p>
+
+    <p>
+        <strong><%= sender.fullName || 'SDS Rengøring' %></strong>
+        <% if (sender.position) { %><%= sender.position %><br><% } %>
+        SDS Rengøring<br>
+        <%= senderAddress.street %><br>
+        <%= senderAddress.zip %> <%= senderAddress.city %><br>
+        Tlf. <%= sender.phoneNumber || '72 41 10 01' %>
+        <% if (sender.email) { %><br><%= sender.email %><% } %>
+    </p>
+</div>

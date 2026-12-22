@@ -1,5 +1,7 @@
 const groupOfferService = require("../services/groupOfferService");
-const customerGroupService = require("../services/customerGroupService");
+const pdfService = require("../services/pdfService");
+const { parseAddress } = require("../utils/addressUtil");
+const { makePdfFilename } = require("../utils/pdfFilenameUtil");
 
 async function showGroupOfferForm(req, res, next) {
     try {
@@ -14,7 +16,7 @@ async function createGroupOffer(req, res, next) {
         const user = req.session.user;
         const { locationIds, paymentTerms, terminationNotice } = req.body;
 
-        await groupOfferService.createGroupOffer(req.params.id, {
+        const groupId = await groupOfferService.createGroupOffer(req.params.id, {
             locationIds,
             terms: { paymentTerms, terminationNotice },
             sender: {
@@ -27,11 +29,43 @@ async function createGroupOffer(req, res, next) {
             user
         });
 
-        res.setHeader("HX-Trigger", JSON.stringify({ toast: "Samlet tilbud oprettet" }));
-        return res.render("customers/details", await customerGroupService.getCustomerPage(req.params.id, user));
+        res.setHeader("HX-Location", JSON.stringify({
+            path: `/offers/group/${groupId}/view`,
+            target: "#content",
+            swap: "innerHTML show:window:top"
+        }));
+
+        return res.status(200).end();
     } catch (error) {
         next(error);
     }
 }
 
-module.exports = { showGroupOfferForm, createGroupOffer };
+async function viewGroupOffer(req, res, next) {
+    try {
+        const groupOffer = await groupOfferService.getGroupOffer(req.params.groupId);
+        const senderAddress = parseAddress(groupOffer.sender.address || "Maglemølle 25, 4700 Næstved");
+
+        return res.render("offers/groupView", { groupOffer, senderAddress });
+    } catch (error) {
+        next(error);
+    }
+}
+
+async function pdfGroupOffer(req, res, next) {
+    try {
+        const groupOffer = await groupOfferService.getGroupOffer(req.params.groupId);
+        if (!groupOffer.canDownload) return res.status(410).send("Tilbuddet er lukket eller udløbet");
+
+        const pdfBuffer = await pdfService.generateGroupOfferPdf(groupOffer);
+        const filename = makePdfFilename("tilbud", groupOffer.customer.name);
+
+        res.setHeader("Content-Type", "application/pdf");
+        res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+        return res.send(pdfBuffer);
+    } catch (error) {
+        next(error);
+    }
+}
+
+module.exports = { showGroupOfferForm, createGroupOffer, viewGroupOffer, pdfGroupOffer };
