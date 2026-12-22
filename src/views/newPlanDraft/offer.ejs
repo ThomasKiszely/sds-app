@@ -113,9 +113,7 @@
                 <div class="stat-label">Total pr. måned, ekskl. moms</div>
                 <div class="big-number" style="margin-bottom: 10px"><%= fmt(finalTotal, 2) %> kr.</div>
                 <div class="kv"><span class="k">Grundpris</span><span class="v"><%= fmt(monthlyTotal, 2) %> kr.</span></div>
-                <% if (discounts && discounts.discountPercent > 0) { %>
-                    <div class="kv neg"><span class="k">Rabat <%= discounts.discountPercent %> %</span><span class="v">−<%= fmt(discountAmount, 2) %> kr.</span></div>
-                <% } %>
+                <%- include('partials/discountLine', { discounts, discountAmount, decimals: 2 }) %>
                 <div class="kv"><span class="k">Drift- og miljøtillæg <%= (environment && environment.environmentalFeePercent) || 0 %> %</span><span class="v"><%= fmt(environmentalFeeAmount, 2) %> kr.</span></div>
                 <div class="divider"></div>
                 <div class="kv"><span class="k">Betaling</span><span class="v"><%= (operations && paymentTermLabels[operations.paymentTerms]) || '–' %></span></div>

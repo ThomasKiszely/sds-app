@@ -1,0 +1,34 @@
+<%
+    const isAdmin = user.role === userRoles.admin;
+    const hasGroupDiscount = overview.groupDiscountPercent > 0;
+    const savingLabel = overview.monthlySaving < 0 ? 'Kunden betaler mere pr. måned' : 'Kunden sparer pr. måned';
+%>
+<section class="card">
+    <h2 class="panel-title" style="font-size: 15px">Grupperabat</h2>
+
+    <p class="muted" style="font-size: 12px">
+        <% if (hasGroupDiscount) { %>
+            <%= overview.groupDiscountPercent.toLocaleString('da-DK') %> % kommer automatisk med i kladder og nye tilbud på alle kundens bygninger.
+        <% } else { %>
+            Kunden har ingen grupperabat.
+        <% } %>
+        <% if (!isAdmin) { %>Kun admin kan ændre rabatten.<% } %>
+    </p>
+
+    <div class="kv">
+        <span class="k"><%= savingLabel %></span>
+        <span class="v"><%= kr(Math.abs(overview.monthlySaving)) %></span>
+    </div>
+
+    <% if (isAdmin) { %>
+        <form hx-patch="/customers/<%= customer._id %>/group-discount" hx-target="#content" style="margin-top: 10px">
+            <label for="groupDiscountPercent">Sats</label>
+            <div class="input-unit">
+                <input type="number" id="groupDiscountPercent" name="groupDiscountPercent" value="<%= overview.groupDiscountPercent %>" min="0" max="100" step="0.1" required>
+                <span>%</span>
+            </div>
+            <p class="muted" style="font-size: 12px; margin: 0">Aktive aftaler og sendte tilbud beholder deres pris.</p>
+            <button type="submit" class="btn-small"><%- icon('check') %> Gem rabat</button>
+        </form>
+    <% } %>
+</section>

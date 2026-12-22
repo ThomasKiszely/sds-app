@@ -1,0 +1,57 @@
+<%
+    const statusBadges = {
+        active: { label: 'Aktiv', tone: 'ok' },
+        offerSent: { label: 'Tilbud sendt', tone: 'warn' },
+        draft: { label: 'Kladde', tone: 'off' },
+        noPlan: { label: 'Ingen plan', tone: 'off' },
+    };
+
+    const nextStep = (building) => ({
+        active: { label: 'Se plan', url: `/cleaningPlans/${building.planId}/view` },
+        offerSent: { label: 'Se tilbud', url: `/offers/${building.offerId}/view` },
+        draft: { label: 'Færdiggør plan', url: `/newPlan/${building.planId}/editor` },
+        noPlan: { label: 'Lav plan', url: `/newPlanDraft/customer?customerId=${customer._id}` },
+    })[building.status];
+%>
+<table class="data-table responsive-table" style="margin-top: 0">
+    <thead>
+    <tr>
+        <th>Bygning</th>
+        <th>Status</th>
+        <th class="num">Grundpris</th>
+        <th class="num">Pr. måned</th>
+        <th class="num">Næste skridt</th>
+    </tr>
+    </thead>
+    <tbody>
+    <% overview.buildings.forEach(building => { %>
+        <%
+            const badge = statusBadges[building.status];
+            const step = nextStep(building);
+            const hasPlan = building.status !== 'noPlan';
+        %>
+        <tr>
+            <td data-label="Bygning">
+                <div>
+                    <a href="#" class="row-link" hx-get="/locations/<%= building.locationId %>" hx-target="#content"><%= building.name %></a>
+                    <div class="list-row-sub"><%= building.address %></div>
+                </div>
+            </td>
+            <td data-label="Status"><span class="badge badge-<%= badge.tone %>"><%= badge.label %></span></td>
+            <td data-label="Grundpris" class="num"><%= hasPlan ? kr(building.basePrice) : '–' %></td>
+            <td data-label="Pr. måned" class="num">
+                <div>
+                    <strong><%= hasPlan ? kr(building.monthlyPrice) : '–' %></strong>
+                    <% if (building.discountPercent > 0) { %>
+                        <div class="list-row-sub"><%= building.discountPercent.toLocaleString('da-DK') %> % rabat</div>
+                    <% } %>
+                </div>
+            </td>
+            <td data-label="Næste skridt" class="num">
+                <a href="#" hx-get="<%= step.url %>" hx-target="#content"><%= step.label %></a>
+            </td>
+        </tr>
+    <% }) %>
+    </tbody>
+</table>
+<p class="muted" style="font-size: 12px; margin-top: 8px">Pr. måned er efter rabat, med drift- og miljøtillæg og ekskl. moms.</p>

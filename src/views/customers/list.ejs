@@ -1,9 +1,11 @@
 <%
     const totalPages = Math.max(1, Math.ceil(total / pageSize));
-    const filterTabs = [['active', 'Aktive'], ['inactive', 'Inaktive'], ['all', 'Alle']];
-    // filter kommer fra query-strengen og ender i hx-vals (JSON), så kun kendte værdier
-    filter = filterTabs.some(([value]) => value === filter) ? filter : 'active';
-    const include = "[name='search'], [name='sort']";
+    const buildingTabs = [['all', 'Alle'], ['groups', 'Grupper'], ['single', 'Enkelt bygning']];
+    const statusOptions = [['active', 'Aktive'], ['inactive', 'Inaktive'], ['all', 'Alle']];
+    const sortOptions = [['name', 'Navn'], ['number', 'Kundenummer'], ['address', 'Adresse'], ['phone', 'Telefon']];
+
+    const selectedTab = buildingTabs.some(([value]) => value === locals.buildingFilter) ? buildingFilter : 'all';
+    const include = "[name='search'], [name='filter'], [name='sort'], [name='buildingFilter']";
 %>
 <article class="standard customers-page">
     <header class="page-header">
@@ -22,7 +24,6 @@
                        hx-get="/customers"
                        hx-target="#content"
                        hx-trigger="keyup changed delay:300ms, search"
-                       hx-vals='{"filter": "<%= filter %>"}'
                        hx-include="<%= include %>">
             </div>
             <% if (canSell(user)) { %>
@@ -34,36 +35,42 @@
     </header>
 
     <div class="tabs-row">
+        <input type="hidden" name="buildingFilter" value="<%= selectedTab %>">
+
         <div class="tabs">
-            <% filterTabs.forEach(([value, label]) => { %>
+            <% buildingTabs.forEach(([value, label]) => { %>
                 <button type="button"
-                        class="tab <%= filter === value ? 'is-active' : '' %>"
+                        class="tab <%= selectedTab === value ? 'is-active' : '' %>"
                         hx-get="/customers"
                         hx-target="#content"
-                        hx-vals='{"filter": "<%= value %>"}'
+                        hx-vals='{"buildingFilter": "<%= value %>"}'
                         hx-include="<%= include %>">
                     <%= label %>
                 </button>
             <% }) %>
-            <% if (canSell(user)) { %>
-                <button type="button" class="tab" hx-get="/preview/customer-group" hx-target="#content">
-                    Grupper <span class="preview-badge">Preview</span>
-                </button>
-            <% } %>
         </div>
 
-        <select name="sort"
-                aria-label="Sortér efter"
-                hx-get="/customers"
-                hx-target="#content"
-                hx-trigger="change"
-                hx-vals='{"filter": "<%= filter %>"}'
-                hx-include="[name='search']">
-            <option value="name" <%= sort === "name" ? "selected" : "" %>>Sortér: Navn</option>
-            <option value="number" <%= sort === "number" ? "selected" : "" %>>Sortér: Kundenummer</option>
-            <option value="address" <%= sort === "address" ? "selected" : "" %>>Sortér: Adresse</option>
-            <option value="phone" <%= sort === "phone" ? "selected" : "" %>>Sortér: Telefon</option>
-        </select>
+        <div class="tabs-row-selects">
+            <select name="filter"
+                    aria-label="Vis kunder med status"
+                    hx-get="/customers"
+                    hx-target="#content"
+                    hx-include="<%= include %>">
+                <% statusOptions.forEach(([value, label]) => { %>
+                    <option value="<%= value %>" <%= filter === value ? 'selected' : '' %>>Status: <%= label %></option>
+                <% }) %>
+            </select>
+
+            <select name="sort"
+                    aria-label="Sortér efter"
+                    hx-get="/customers"
+                    hx-target="#content"
+                    hx-include="<%= include %>">
+                <% sortOptions.forEach(([value, label]) => { %>
+                    <option value="<%= value %>" <%= sort === value ? 'selected' : '' %>>Sortér: <%= label %></option>
+                <% }) %>
+            </select>
+        </div>
     </div>
 
     <% if (customers.length === 0) { %>
@@ -93,6 +100,9 @@
                     <td data-label="Kundenr." class="muted"><%= customer.customerNumber %></td>
                     <td data-label="Navn">
                         <a href="#" class="row-link" hx-get="/customers/<%= customer._id %>/details" hx-target="#content"><%= customer.customerName %></a>
+                        <% if (customer.isGroup) { %>
+                            <span class="tag">Gruppe · <%= customer.buildingCount %> bygninger</span>
+                        <% } %>
                     </td>
                     <td data-label="Telefon" class="hide-mobile"><%= customer.phoneNumber %></td>
                     <td data-label="Email" class="cell-truncate hide-mobile"><%= customer.customerEmail %></td>
@@ -137,7 +147,7 @@
                 <button class="btn-small"
                         hx-get="/customers"
                         hx-target="#content"
-                        hx-vals='{"filter": "<%= filter %>", "page": "<%= page - 1 %>"}'
+                        hx-vals='{"page": "<%= page - 1 %>"}'
                         hx-include="<%= include %>">
                     <%- icon('chevron-left') %> Forrige
                 </button>
@@ -149,7 +159,7 @@
                 <button class="btn-small"
                         hx-get="/customers"
                         hx-target="#content"
-                        hx-vals='{"filter": "<%= filter %>", "page": "<%= page + 1 %>"}'
+                        hx-vals='{"page": "<%= page + 1 %>"}'
                         hx-include="<%= include %>">
                     Næste <%- icon('chevron-right') %>
                 </button>
