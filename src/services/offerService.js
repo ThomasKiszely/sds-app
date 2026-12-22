@@ -40,6 +40,11 @@ function buildSignatureLink({ offerId, groupId, token }) {
     return `${baseUrl}/offers/${offerPath}/accept?token=${token}`;
 }
 
+async function isOfferAccepted(offerId) {
+    const offer = offerId ? await offerRepo.findById(offerId) : null;
+    return offer?.status === "accepted";
+}
+
 // Bygger tilbuddet uden at gemme det, så alle planer i et samlet tilbud kan tjekkes, før noget gemmes.
 // Tilbud i samme gruppe deler groupId og signature.
 async function buildOfferData(
@@ -49,7 +54,7 @@ async function buildOfferData(
 ) {
     const plan = await cleaningPlanRepo.findById(planId);
     if (!plan) throw userError("Rengøringsplanen findes ikke");
-    if (plan.acceptedAt) {
+    if (plan.acceptedAt || await isOfferAccepted(plan.offerId)) {
         throw userError("Kunden har allerede accepteret et tilbud på planen. Lav en ny plan for at sende et nyt tilbud.");
     }
 
@@ -220,13 +225,45 @@ async function saveOffer(offerData) {
     return offer;
 }
 
+async function assertNotAccepted(offerId) {
+    if (await isOfferAccepted(offerId)) {
+        throw userError("Kunden har netop accepteret tilbuddet, så det kan ikke erstattes af et nyt.", 409);
+    }
+}
+
+async function closeOffer(offerId) {
+    const closed = await offerRepo.updateIfSent(offerId, {
+        status: "expired",
+        signatureToken: null,
+        signatureTokenExpiresAt: null
+    });
+
+    if (!closed) await assertNotAccepted(offerId);
+}
+
 // Lukker planens sendte tilbud, så kunden ikke kan acceptere et gammelt link.
 // Var det et samlet tilbud, lukkes det for alle bygninger, og deres planer bliver kladder igen.
+// I et samlet tilbud lukkes det første altid først: Kundens accept starter samme sted, så kun én af dem kan vinde.
 async function closeSentOffers(planId, customerId) {
-    const offerIds = (await offerRepo.findSentWithGroup(planId)).map(offer => offer._id);
-    if (offerIds.length === 0) return;
+    const sentOffers = await offerRepo.findSentWithGroup(planId);
 
-    await offerRepo.expireSent(offerIds);
+    // Ingen sendte tilbud kan betyde, at kunden har accepteret, mens det nye tilbud blev bygget
+    if (sentOffers.length === 0) {
+        const plan = await cleaningPlanRepo.findById(planId);
+        return assertNotAccepted(plan.offerId);
+    }
+
+    const groupIds = new Set(sentOffers.filter(offer => offer.groupId).map(offer => String(offer.groupId)));
+    for (const groupId of groupIds) {
+        const [firstOffer] = await offerRepo.findByGroupId(groupId);
+        await closeOffer(firstOffer._id);
+    }
+
+    const offerIds = sentOffers.map(offer => offer._id);
+    for (const offerId of offerIds) {
+        await closeOffer(offerId);
+    }
+
     await cleaningPlanRepo.clearOffers(offerIds);
     await customerGroupService.updatePlansWithGroupDiscount(customerId);
 }
@@ -271,30 +308,28 @@ async function sendOffer(offerId) {
     return await offerRepo.update(offerId, offer);
 }
 
-async function acceptOffer(offerId, { name, email }) {
-    const offer = await offerRepo.findById(offerId);
-    if (!offer) throw userError("Tilbud findes ikke");
-
-    if (offer.status !== "sent") {
-        throw userError("Kun sendte tilbud kan accepteres");
-    }
-
-    offer.signatureToken = null;
-    offer.signatureTokenExpiresAt = null;
-    offer.status = "accepted";
-    offer.acceptedByName = name;
-    offer.acceptedByEmail = email;
-    offer.acceptedAt = new Date();
-
-    await offerRepo.update(offerId, offer);
-
-    // Planen er inaktiv indtil kunden har accepteret tilbuddet
+// Planen er inaktiv, indtil kunden har accepteret tilbuddet
+async function activatePlan(offer) {
     await cleaningPlanRepo.updateById(offer.planId, {
         isActive: true,
         acceptedAt: offer.acceptedAt,
-        acceptedByName: name,
-        acceptedByEmail: email
+        acceptedByName: offer.acceptedByName,
+        acceptedByEmail: offer.acceptedByEmail
     });
+}
+
+async function acceptOffer(offerId, { name, email }) {
+    const offer = await offerRepo.updateIfSent(offerId, {
+        status: "accepted",
+        signatureToken: null,
+        signatureTokenExpiresAt: null,
+        acceptedByName: name,
+        acceptedByEmail: email,
+        acceptedAt: new Date()
+    });
+    if (!offer) throw userError("Kun sendte tilbud kan accepteres");
+
+    await activatePlan(offer);
     await customerGroupService.updatePlansWithGroupDiscount(offer.customerId);
 
     return offer;
@@ -315,6 +350,7 @@ module.exports = {
     createOffer,
     createGroupOffer,
     sendOffer,
+    activatePlan,
     acceptOffer,
     listOffersForCustomer,
     listOffersForPlan,

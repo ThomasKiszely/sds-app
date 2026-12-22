@@ -23,7 +23,7 @@ class OfferRepo {
     }
 
     async findByGroupId(groupId) {
-        return await Offer.find({ groupId });
+        return await Offer.find({ groupId }).sort({ _id: 1 });
     }
 
     // Planens sendte tilbud og resten af de samlede tilbud, de hører til
@@ -34,11 +34,17 @@ class OfferRepo {
         return await Offer.find({ status: "sent", $or: [{ planId }, { groupId: { $in: groupIds } }] });
     }
 
-    async expireSent(offerIds) {
-        return await Offer.updateMany(
-            { _id: { $in: offerIds }, status: "sent" },
-            { status: "expired", signatureToken: null, signatureTokenExpiresAt: null }
-        );
+    // Ændrer kun tilbuddet, hvis det stadig er sendt. Giver null, hvis en anden nåede det først.
+    async updateIfSent(id, data) {
+        return await Offer.findOneAndUpdate({ _id: id, status: "sent" }, data, { returnDocument: "after" });
+    }
+
+    async updateSentInGroup(groupId, data) {
+        return await Offer.updateMany({ groupId, status: "sent" }, data);
+    }
+
+    async clearGroupSignature(groupId) {
+        return await Offer.updateMany({ groupId }, { signatureToken: null, signatureTokenExpiresAt: null });
     }
 }
 

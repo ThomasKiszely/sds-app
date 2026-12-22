@@ -126,8 +126,7 @@ describe('grupperabat', () => {
     });
 
     it('giver et ældre tilbud grupperabatten, når kunden accepterer', async () => {
-        vi.spyOn(offerRepo, 'findById').mockResolvedValue({ status: 'sent', planId: 'plan-1', customerId: 'customer-1' });
-        vi.spyOn(offerRepo, 'update').mockResolvedValue({});
+        vi.spyOn(offerRepo, 'updateIfSent').mockResolvedValue({ status: 'accepted', planId: 'plan-1', customerId: 'customer-1' });
         cleaningPlanRepo.findByLocationIds.mockResolvedValue([{ ...activePlan, groupDiscountPercent: 0 }]);
 
         await offerService.acceptOffer('offer-1', { name: 'Jens', email: 'jens@firma.test' });

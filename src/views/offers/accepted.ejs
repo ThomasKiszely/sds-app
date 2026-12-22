@@ -1,3 +1,4 @@
+<% const isGroup = locals.buildingCount > 1; %>
 <!DOCTYPE html>
 <html lang="da">
 <head>
@@ -12,12 +13,12 @@
     <article class="public-card offer-accept-page">
         <div class="result-icon"><%- icon('check') %></div>
         <h1>Tak, <%= offer.acceptedByName %></h1>
-        <p class="page-sub">Vi har modtaget din accept af tilbuddet.</p>
+        <p class="page-sub">Vi har modtaget din accept af <%= isGroup ? `det samlede tilbud for ${buildingCount} bygninger` : 'tilbuddet' %>.</p>
 
         <div class="list" style="margin-top: 16px">
-            <div class="list-row"><%- icon('file-check') %><span class="list-row-main">Rengøringsplanen er nu aktiveret.</span></div>
+            <div class="list-row"><%- icon('file-check') %><span class="list-row-main"><%= isGroup ? 'Rengøringsplanerne er nu aktiveret.' : 'Rengøringsplanen er nu aktiveret.' %></span></div>
             <div class="list-row"><%- icon('phone') %><span class="list-row-main">SDS kontakter dig snarest for at aftale opstart.</span></div>
-            <div class="list-row"><%- icon('file-text') %><span class="list-row-main">Kontrakten er lavet og sendt til SDS.</span></div>
+            <div class="list-row"><%- icon('file-text') %><span class="list-row-main"><%= isGroup ? 'Kontrakterne er lavet, én for hver bygning, og sendt til SDS.' : 'Kontrakten er lavet og sendt til SDS.' %></span></div>
         </div>
     </article>
 </main>

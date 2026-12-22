@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 const customerGroupService = require('../src/services/customerGroupService');
 const offerRepo = require('../src/data/offerRepo');
 const offerService = require('../src/services/offerService');
+const contractService = require('../src/services/contractService');
 const { validateGroupOffer } = require('../src/middlewares/validateGroupOffer');
 const groupOfferService = require('../src/services/groupOfferService');
 
@@ -154,5 +155,75 @@ describe('visning af et samlet tilbud', () => {
 
     it('fejler, når det samlede tilbud ikke findes', async () => {
         await expect(groupOf()).rejects.toMatchObject({ isUserError: true, status: 404 });
+    });
+});
+
+describe('accept af et samlet tilbud', () => {
+    const customer = { name: 'Jens', email: 'jens@firma.test' };
+    const snapshot = {
+        plan: { name: 'Plan', subtotalBeforeDiscount: 1000, discountPercent: 0, environmentalFeePercent: 2, environmentalFeeAmount: 20, totalMonthlyPrice: 1020 },
+        location: { name: 'Lager', address: 'Vej 1' }, tasks: [], consumables: [],
+    };
+    let offers;
+
+    beforeEach(() => {
+        offers = ['offer-1', 'offer-2'].map((id, index) => ({
+            _id: id, planId: `plan-${index + 1}`, customerId: 'customer-1', groupId: 'group-1', snapshot,
+            status: 'sent', signatureToken: 'token', signatureTokenExpiresAt: new Date(Date.now() + 100000),
+        }));
+        const updateSent = (matches, data) => {
+            const found = offers.filter(offer => matches(offer) && offer.status === 'sent');
+            found.forEach(offer => Object.assign(offer, data));
+            return found;
+        };
+
+        vi.spyOn(offerRepo, 'findByGroupId').mockImplementation(async () => offers);
+        vi.spyOn(offerRepo, 'findById').mockImplementation(async (id) => offers.find(offer => offer._id === id));
+        vi.spyOn(offerRepo, 'updateIfSent').mockImplementation(async (id, data) => updateSent(offer => offer._id === id, data)[0] || null);
+        vi.spyOn(offerRepo, 'updateSentInGroup').mockImplementation(async (_, data) => updateSent(() => true, data));
+        vi.spyOn(offerRepo, 'clearGroupSignature').mockImplementation(async () => offers.forEach(offer => { offer.signatureToken = null; }));
+        vi.spyOn(offerService, 'activatePlan').mockResolvedValue();
+        vi.spyOn(contractService, 'generateContract').mockResolvedValue({});
+        vi.spyOn(customerGroupService, 'updatePlansWithGroupDiscount').mockResolvedValue();
+    });
+
+    afterEach(() => vi.restoreAllMocks());
+
+    it('accepterer alle bygninger og laver én kontrakt pr. bygning', async () => {
+        const accepted = await groupOfferService.acceptGroupOffer('group-1', 'token', customer);
+
+        expect(accepted).toEqual({ acceptedByName: 'Jens', buildingCount: 2 });
+        expect(offers.map(offer => [offer.status, offer.acceptedByName, offer.signatureToken])).toEqual([
+            ['accepted', 'Jens', null],
+            ['accepted', 'Jens', null],
+        ]);
+        expect(offerService.activatePlan.mock.calls.map(([offer]) => offer.planId)).toEqual(['plan-1', 'plan-2']);
+        expect(contractService.generateContract.mock.calls).toEqual([
+            [{ planId: 'plan-1', acceptedOfferId: 'offer-1' }],
+            [{ planId: 'plan-2', acceptedOfferId: 'offer-2' }],
+        ]);
+    });
+
+    it('lader kunden gøre accepten færdig, hvis noget fejler undervejs', async () => {
+        contractService.generateContract.mockRejectedValueOnce(new Error('databasen svarer ikke'));
+        await expect(groupOfferService.acceptGroupOffer('group-1', 'token', customer)).rejects.toThrow();
+
+        await groupOfferService.acceptGroupOffer('group-1', 'token', { name: 'En anden', email: 'x@firma.test' });
+
+        expect(offers.map(offer => [offer.acceptedByName, offer.signatureToken])).toEqual([['Jens', null], ['Jens', null]]);
+    });
+
+    it.each([
+        ['forkert token', () => 'forkert'],
+        ['manglende token', () => undefined],
+        ['udløbet link', () => { offers[0].signatureTokenExpiresAt = new Date(0); return 'token'; }],
+        ['lukket tilbud', () => { offers[0].status = 'expired'; return 'token'; }],
+        ['tilbud, der allerede er accepteret', () => { offers.forEach(offer => { offer.signatureToken = null; }); return null; }],
+    ])('afviser %s', async (_, prepareToken) => {
+        const token = prepareToken();
+
+        await expect(groupOfferService.getGroupOfferToAccept('group-1', token)).resolves.toBeNull();
+        await expect(groupOfferService.acceptGroupOffer('group-1', token, customer)).resolves.toBeNull();
+        expect(contractService.generateContract).not.toHaveBeenCalled();
     });
 });

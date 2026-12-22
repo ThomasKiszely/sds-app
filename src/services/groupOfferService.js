@@ -2,6 +2,7 @@ const offerRepo = require("../data/offerRepo");
 const cleaningPlanService = require("./cleaningPlanService");
 const customerGroupService = require("./customerGroupService");
 const offerService = require("./offerService");
+const contractService = require("./contractService");
 const { calculateTotalsFromSubtotal } = require("./priceService");
 const { userError, ensureExists } = require("../utils/userError");
 const { buildingStatus, appliedDiscountPercent } = require("../utils/customerGroup");
@@ -142,4 +143,49 @@ async function getGroupOffer(groupId) {
     };
 }
 
-module.exports = { getGroupOfferPage, createGroupOffer, getGroupOffer };
+// Gruppens første tilbud, hvis kundens link er gyldigt, ellers null.
+// Er det allerede accepteret, men har stadig sit token, blev en accept afbrudt og må gøres færdig.
+async function findFirstOfferToAccept(groupId, token) {
+    const [firstOffer] = await offerRepo.findByGroupId(groupId);
+
+    if (!firstOffer?.signatureToken || firstOffer.signatureToken !== token) return null;
+    if (firstOffer.status === "accepted") return firstOffer;
+
+    const isOpen = firstOffer.status === "sent" && firstOffer.signatureTokenExpiresAt > Date.now();
+    return isOpen ? firstOffer : null;
+}
+
+async function getGroupOfferToAccept(groupId, token) {
+    return await findFirstOfferToAccept(groupId, token) ? getGroupOffer(groupId) : null;
+}
+
+// Alle bygninger accepteres eller ingen. Databasen kan ikke ændre flere tilbud på én gang, så det første
+// tilbud afgør det: Når det er accepteret, er hele gruppen det. Token slettes til sidst, så kunden kan
+// sende formularen igen, hvis noget fejler undervejs. Giver null, hvis linket ikke er gyldigt.
+async function acceptGroupOffer(groupId, token, { name, email }) {
+    const offerToAccept = await findFirstOfferToAccept(groupId, token);
+    if (!offerToAccept) return null;
+
+    await offerRepo.updateIfSent(offerToAccept._id, {
+        status: "accepted",
+        acceptedByName: name,
+        acceptedByEmail: email,
+        acceptedAt: new Date()
+    });
+    const { status, acceptedByName, acceptedByEmail, acceptedAt } = await offerRepo.findById(offerToAccept._id);
+    if (status !== "accepted") return null;
+
+    await offerRepo.updateSentInGroup(groupId, { status, acceptedByName, acceptedByEmail, acceptedAt });
+
+    for (const offer of await offerRepo.findByGroupId(groupId)) {
+        await offerService.activatePlan(offer);
+        await contractService.generateContract({ planId: offer.planId, acceptedOfferId: offer._id });
+    }
+
+    await customerGroupService.updatePlansWithGroupDiscount(offerToAccept.customerId);
+    await offerRepo.clearGroupSignature(groupId);
+
+    return { acceptedByName, buildingCount: (await getGroupOffer(groupId)).buildings.length };
+}
+
+module.exports = { getGroupOfferPage, createGroupOffer, getGroupOffer, getGroupOfferToAccept, acceptGroupOffer };

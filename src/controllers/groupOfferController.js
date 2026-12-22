@@ -68,4 +68,34 @@ async function pdfGroupOffer(req, res, next) {
     }
 }
 
-module.exports = { showGroupOfferForm, createGroupOffer, viewGroupOffer, pdfGroupOffer };
+async function acceptGroupView(req, res, next) {
+    try {
+        const groupOffer = await groupOfferService.getGroupOfferToAccept(req.params.groupId, req.query.token);
+        if (!groupOffer) return res.status(403).render("offers/invalid");
+
+        return res.render("offers/groupAccept", { groupOffer, csrfToken: req.csrfToken() });
+    } catch (error) {
+        next(error);
+    }
+}
+
+async function acceptGroupOffer(req, res, next) {
+    try {
+        const { name, email } = req.body;
+        const accepted = await groupOfferService.acceptGroupOffer(req.params.groupId, req.query.token, { name, email });
+        if (!accepted) return res.status(403).render("offers/invalid");
+
+        return res.render("offers/accepted", { offer: accepted, buildingCount: accepted.buildingCount });
+    } catch (error) {
+        next(error);
+    }
+}
+
+module.exports = {
+    showGroupOfferForm,
+    createGroupOffer,
+    viewGroupOffer,
+    pdfGroupOffer,
+    acceptGroupView,
+    acceptGroupOffer
+};

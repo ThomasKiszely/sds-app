@@ -39,7 +39,9 @@ describe('tilbud', () => {
         vi.spyOn(customerGroupService, 'updatePlansWithGroupDiscount').mockResolvedValue();
         vi.spyOn(cleaningPlanRepo, 'clearOffers').mockResolvedValue({});
         vi.spyOn(offerRepo, 'findSentWithGroup').mockResolvedValue([]);
-        vi.spyOn(offerRepo, 'expireSent').mockResolvedValue({});
+        vi.spyOn(offerRepo, 'findByGroupId').mockResolvedValue([]);
+        vi.spyOn(offerRepo, 'findById').mockResolvedValue(null);
+        vi.spyOn(offerRepo, 'updateIfSent').mockResolvedValue({});
         vi.spyOn(systemSettingsService, 'getSettings').mockResolvedValue({ environmentalFee: 2 });
         vi.spyOn(offerRepo, 'create').mockImplementation(async (data) => data);
     });
@@ -79,10 +81,13 @@ describe('tilbud', () => {
         const offer = await offerService.createOffer(plan._id, terms);
 
         expect(offerRepo.findSentWithGroup).toHaveBeenCalledWith(plan._id);
-        expect(offerRepo.expireSent).toHaveBeenCalledWith(['old-1', 'old-2']);
+        expect(offerRepo.updateIfSent.mock.calls.map(([id, data]) => [id, data.status, data.signatureToken])).toEqual([
+            ['old-1', 'expired', null],
+            ['old-2', 'expired', null],
+        ]);
         expect(cleaningPlanRepo.clearOffers).toHaveBeenCalledWith(['old-1', 'old-2']);
         expect(customerGroupService.updatePlansWithGroupDiscount).toHaveBeenCalledWith(plan.customerId);
-        expect(offerRepo.expireSent.mock.invocationCallOrder[0]).toBeLessThan(offerRepo.create.mock.invocationCallOrder[0]);
+        expect(offerRepo.updateIfSent.mock.invocationCallOrder[0]).toBeLessThan(offerRepo.create.mock.invocationCallOrder[0]);
         expect(cleaningPlanRepo.updateById).toHaveBeenLastCalledWith(plan._id, { offerId: offer._id });
     });
 
@@ -92,7 +97,7 @@ describe('tilbud', () => {
 
         await expect(offerService.createOffer(plan._id, terms)).rejects.toThrow('ingen opgaver');
 
-        expect(offerRepo.expireSent).not.toHaveBeenCalled();
+        expect(offerRepo.updateIfSent).not.toHaveBeenCalled();
         expect(offerRepo.create).not.toHaveBeenCalled();
     });
 
@@ -101,7 +106,44 @@ describe('tilbud', () => {
 
         await expect(offerService.createOffer(plan._id, terms)).rejects.toThrow('allerede accepteret');
 
-        expect(offerRepo.expireSent).not.toHaveBeenCalled();
+        expect(offerRepo.updateIfSent).not.toHaveBeenCalled();
+    });
+
+    it('lukker et samlet tilbud fra det første tilbud, så det ikke støder sammen med kundens accept', async () => {
+        offerRepo.findSentWithGroup.mockResolvedValue([{ _id: 'old-2', groupId: 'group-1' }, { _id: 'old-1', groupId: 'group-1' }]);
+        offerRepo.findByGroupId.mockResolvedValue([{ _id: 'old-1' }, { _id: 'old-2' }]);
+
+        await offerService.createOffer(plan._id, terms);
+
+        expect(offerRepo.updateIfSent.mock.calls[0][0]).toBe('old-1');
+    });
+
+    it('laver ikke et nyt tilbud, hvis kunden når at acceptere det gamle først', async () => {
+        offerRepo.findSentWithGroup.mockResolvedValue([{ _id: 'old-1' }]);
+        offerRepo.updateIfSent.mockResolvedValue(null);
+        offerRepo.findById.mockResolvedValue({ status: 'accepted' });
+
+        await expect(offerService.createOffer(plan._id, terms)).rejects.toMatchObject({ status: 409 });
+
+        expect(cleaningPlanRepo.clearOffers).not.toHaveBeenCalled();
+        expect(offerRepo.create).not.toHaveBeenCalled();
+    });
+
+    it('laver ikke et nyt tilbud, hvis kunden accepterer, mens det bliver bygget', async () => {
+        cleaningPlanRepo.findById.mockResolvedValue({ ...plan, offerId: 'old-1' });
+        offerRepo.findById.mockResolvedValueOnce({ status: 'sent' }).mockResolvedValueOnce({ status: 'accepted' });
+
+        await expect(offerService.createOffer(plan._id, terms)).rejects.toMatchObject({ status: 409 });
+
+        expect(offerRepo.create).not.toHaveBeenCalled();
+    });
+
+    it('accepterer kun et tilbud, der stadig er sendt', async () => {
+        offerRepo.updateIfSent.mockResolvedValue(null);
+
+        await expect(offerService.acceptOffer('old-1', { name: 'Jens', email: 'j@firma.test' })).rejects.toThrow('Kun sendte tilbud');
+
+        expect(cleaningPlanRepo.updateById).not.toHaveBeenCalled();
     });
 
     it('bruger kundens aktuelle grupperabat, også når planens er forældet', async () => {
@@ -141,7 +183,7 @@ describe('tilbud', () => {
 
             await expect(offerService.createGroupOffer([plan, otherPlan], terms)).rejects.toThrow('ingen opgaver');
 
-            expect(offerRepo.expireSent).not.toHaveBeenCalled();
+            expect(offerRepo.updateIfSent).not.toHaveBeenCalled();
             expect(offerRepo.create).not.toHaveBeenCalled();
         });
     });

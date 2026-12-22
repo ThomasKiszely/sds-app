@@ -58,4 +58,17 @@ router.post("/:id/accept",
     offerController.acceptOffer
 );
 
+// ACCEPT GROUP VIEW (public link)
+router.get("/group/:groupId/accept",
+    validateObjectId("groupId"),
+    groupOfferController.acceptGroupView
+);
+
+// ACCEPT GROUP OFFER (public link)
+router.post("/group/:groupId/accept",
+    validateObjectId("groupId"),
+    validateAccept,
+    groupOfferController.acceptGroupOffer
+);
+
 module.exports = router;
